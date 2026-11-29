@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=24",
     "pnpm": ">=12"
@@ -22,7 +22,7 @@
     "react-diff-view": "^3.3.3",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.4.0",
+    "react-router": "^8.5.2",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
