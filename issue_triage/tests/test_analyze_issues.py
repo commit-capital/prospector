@@ -110,8 +110,9 @@ def test_main_writes_the_analyzed_issues_summary_cards(tmp_path, monkeypatch):
     _seed(tmp_path, 3)
     monkeypatch.setattr(analyze_issues.headless_agent, "run_agent", lambda prompt, **kw: _fenced([
         {"issue": n, "disposition": "needs-human", "rationale": "r"} for n in (1, 2)]))
-    monkeypatch.setattr(analyze_issues.issue_display.display_pass, "ask",
-                        lambda prompt: {"bug": "It breaks.", "fix": "Mend it."})
+    monkeypatch.setattr(analyze_issues.issue_display.display_pass, "ask", lambda prompt: {"cards": [
+        {"issue": n, "bug": "It breaks.", "fix": "Mend it."}
+        for n in [x["issue"] for x in json.loads(prompt.split("ISSUES:\n", 1)[1])]]})
     analyze_issues.main(["--batch", "3", "--retries", "0", "--store", str(tmp_path)])
     st = issue_store.IssueStore(tmp_path)
     assert [bool(analyze_issues.issue_display.current(st.load_issue(n))) for n in (1, 2, 3)] \
