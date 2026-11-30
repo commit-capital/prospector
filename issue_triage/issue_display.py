@@ -30,7 +30,7 @@ import argparse
 import hashlib
 import re
 import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 from typing import TYPE_CHECKING
 
 from issue_triage import intake_audit, reproduce_issue, trust_boundary
@@ -129,26 +129,14 @@ def _record(store: IssueStore, n: int, got: dict | str, digest: str, *,
 def refresh(store: IssueStore, ns: list[int], *, trigger: str, concurrency: int = 4,
             force: bool = False) -> int:
     """Write the card of each issue in `ns` whose card is missing or stale (or
-    every one, with `force`), the agents in parallel and the store on this
-    thread. A paused or unavailable agent ends the pass quietly: the card is
-    presentation. Returns the count written."""
-    issues = store.load_issues(ns)
-    todo = [i for i in issues.values() if force or current(i) is None]
-    written = 0
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        futures = {pool.submit(compose, inputs(i)): (i, storekit.now()) for i in todo}
-        for fut in as_completed(futures):
-            issue, started = futures[fut]
-            try:
-                got = fut.result()
-            except (capacity.CapacityPaused, headless_agent.AgentUnavailable):
-                for f in futures:
-                    f.cancel()
-                break
-            _record(store, issue.number, got, source_hash(issue), started=started, trigger=trigger)
-            written += isinstance(got, dict)
-    return written
-
+    every one, with `force`) through `display_pass.write_cards`. Returns the
+    count written."""
+    todo = [i for i in store.load_issues(ns).values() if force or current(i) is None]
+    return display_pass.write_cards(
+        [(i, partial(compose, inputs(i))) for i in todo],
+        lambda i, got, started: _record(store, i.number, got, source_hash(i),
+                                        started=started, trigger=trigger),
+        concurrency=concurrency)
 
 STORY_PHASE = "issue-display:story"
 STORY_EVENTS = 14
@@ -284,7 +272,6 @@ def main() -> int:
         ns = (sorted((n for n, i in issues.items() if _analyzed(i)), reverse=True) if args.all
               else wanted(issues))
     ns = ns[: args.limit] if args.limit else ns
-    print(f"writing {len(ns)} issue card(s)…", flush=True)
     written = refresh(store, ns, trigger="operator", force=bool(args.issue or args.all))
     print(f"wrote {written} of {len(ns)}; see the {PHASE} runs for each rejection", flush=True)
     return 0

@@ -25,11 +25,14 @@ import hashlib
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 from typing import TYPE_CHECKING
 
 from pipeline import capacity, freshness, headless_agent, progress, storekit
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pipeline.model import Pr
     from pipeline.store import Store
 
@@ -229,6 +232,36 @@ def compose(src: dict[str, str], disposition: str | None) -> dict | str:
     return got
 
 
+def _timed(job: Callable[[], dict | str]) -> tuple[str, dict | str]:
+    started = storekit.now()
+    return started, job()
+
+
+def write_cards[K](jobs: list[tuple[K, Callable[[], dict | str]]],
+                   record: Callable[[K, dict | str, str], None], *, concurrency: int) -> int:
+    """Run each job's agent in parallel and `record(key, card or reason, started)`
+    on this thread, printing progress. A paused or unavailable agent ends the
+    pass early: cards are presentation. Returns the count of cards."""
+    written = 0
+    summary = "{} written"
+    cards = progress.Progress("writing", len(jobs), "summary cards", one="summary card")
+    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        futures = {pool.submit(_timed, job): key for key, job in jobs}
+        for fut in as_completed(futures):
+            try:
+                started, got = fut.result()
+            except (capacity.CapacityPaused, headless_agent.AgentUnavailable):
+                for f in futures:
+                    f.cancel()
+                summary = "{} written; stopped, the agent is paused or unavailable"
+                break
+            record(futures[fut], got, started)
+            written += isinstance(got, dict)
+            cards.advance()
+    cards.finish(summary.format(written))
+    return written
+
+
 def _record(store: Store, pr: Pr, payload: dict | str, *, started: str, trigger: str) -> None:
     head = pr.effective_head_sha
     if isinstance(payload, dict):
@@ -258,34 +291,14 @@ def write(store: Store, n: int, *, trigger: str) -> dict | str:
 
 def refresh(store: Store, ns: list[int], *, trigger: str) -> int:
     """Write the card of each open, analyzed PR in `ns` whose card is missing
-    or stale, the agents in parallel and the store on this thread. A paused or
-    unavailable agent ends the pass early: the card is presentation. Returns
-    the count written."""
+    or stale (`write_cards`). Returns the count written."""
     with store.batch():
         prs = [pr for n in dict.fromkeys(ns) if (pr := store.load_pr(n)) is not None
                and pr.state == "open" and pr.disposition and current(pr) is None]
         titles = _titles({n for pr in prs for n in _named(pr)})
-    written = 0
-    summary = "{} written"
-    cards = progress.Progress("writing", len(prs), "summary cards", one="summary card")
-    with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
-        futures = {pool.submit(compose, inputs(pr, titles), pr.disposition): (pr, storekit.now())
-                   for pr in prs}
-        for fut in as_completed(futures):
-            pr, started = futures[fut]
-            try:
-                payload = fut.result()
-            except (capacity.CapacityPaused, headless_agent.AgentUnavailable):
-                for f in futures:
-                    f.cancel()
-                summary = "{} written; stopped, the agent is paused or unavailable"
-                break
-            _record(store, pr, payload, started=started, trigger=trigger)
-            written += isinstance(payload, dict)
-            cards.advance()
-    cards.finish(summary.format(written))
-    return written
-
+    return write_cards([(pr, partial(compose, inputs(pr, titles), pr.disposition)) for pr in prs],
+                       lambda pr, got, started: _record(store, pr, got, started=started, trigger=trigger),
+                       concurrency=CONCURRENCY)
 
 def wanted(prs: dict[int, Pr]) -> list[int]:
     """Open PRs with an analysis and no current display section, merge picks first."""
