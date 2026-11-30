@@ -1149,3 +1149,23 @@ def test_a_request_queued_on_a_held_partial_fix_keeps_the_hold_and_the_partial_n
                                         "right now. It fixes only part")
     status, reason = fix_review.fix_status(store.load_issue(7))
     assert status == "running" and reason.startswith("partial fix: 1 of 3")
+
+
+def test_only_this_machine_s_open_unanswered_questions_hold_their_base(store, monkeypatch):
+    held: list[list[str]] = []
+    monkeypatch.setattr(settings, "worker_id", lambda: "studio")
+    monkeypatch.setattr(fix_review_runner.verify_gc, "hold_questions",
+                        lambda shas: held.append(sorted(shas)))
+    asked = {**QUESTION, "asked": {"url": "u", "at": "2026-11-01T00:00:00+00:00"}}
+    for n, run in [(7, {"base_sha": "a" * 40, "question": asked}),
+                   (8, {"base_sha": "b" * 40, "question": {**asked, "answered": {"label": "A"}}}),
+                   (9, {"base_sha": "c" * 40, "question": asked, "host": "laptop"}),
+                   (10, {"base_sha": "d" * 40, "question": QUESTION}),
+                   (11, {"base_sha": "e" * 40, "question": asked})]:
+        if n != 7:
+            store.save_issue({"issue": n, "meta": {"title": "t", "updated_at": "2026-09-01T00:00:00Z",
+                                                   "state": "closed" if n == 11 else "open"}})
+        store.edit_issue(n).record_fix_run({"ending": "fix-disputed", "detail": "d",
+                                            "host": "studio", **run})
+    fix_review_runner.hold_question_bases(store)
+    assert held == [["a" * 40]]
