@@ -25,7 +25,6 @@ import hashlib
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import partial
 from typing import TYPE_CHECKING
 
 from pipeline import capacity, freshness, headless_agent, progress, storekit
@@ -232,21 +231,24 @@ def compose(src: dict[str, str], disposition: str | None) -> dict | str:
     return got
 
 
-def _timed(job: Callable[[], dict | str]) -> tuple[str, dict | str]:
+def _timed[K](job: Callable[[list[K]], list[dict | str]],
+              batch: list[K]) -> tuple[str, list[dict | str]]:
     started = storekit.now()
-    return started, job()
+    return started, job(batch)
 
 
-def write_cards[K](jobs: list[tuple[K, Callable[[], dict | str]]],
+def write_cards[K](batches: list[list[K]], compose: Callable[[list[K]], list[dict | str]],
                    record: Callable[[K, dict | str, str], None], *, concurrency: int) -> int:
-    """Run each job's agent in parallel and `record(key, card or reason, started)`
+    """Run `compose` on the batches in parallel, each returning a card or the
+    reason it was rejected per key, and `record(key, card or reason, started)`
     on this thread, printing progress. A paused or unavailable agent ends the
     pass early: cards are presentation. Returns the count of cards."""
     written = 0
     summary = "{} written"
-    cards = progress.Progress("writing", len(jobs), "summary cards", one="summary card")
+    cards = progress.Progress("writing", sum(map(len, batches)), "summary cards",
+                              one="summary card")
     with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        futures = {pool.submit(_timed, job): key for key, job in jobs}
+        futures = {pool.submit(_timed, compose, batch): batch for batch in batches}
         for fut in as_completed(futures):
             try:
                 started, got = fut.result()
@@ -255,9 +257,10 @@ def write_cards[K](jobs: list[tuple[K, Callable[[], dict | str]]],
                     f.cancel()
                 summary = "{} written; stopped, the agent is paused or unavailable"
                 break
-            record(futures[fut], got, started)
-            written += isinstance(got, dict)
-            cards.advance()
+            for key, card in zip(futures[fut], got, strict=True):
+                record(key, card, started)
+                written += isinstance(card, dict)
+            cards.advance(len(got))
     cards.finish(summary.format(written))
     return written
 
@@ -296,7 +299,8 @@ def refresh(store: Store, ns: list[int], *, trigger: str) -> int:
         prs = [pr for n in dict.fromkeys(ns) if (pr := store.load_pr(n)) is not None
                and pr.state == "open" and pr.disposition and current(pr) is None]
         titles = _titles({n for pr in prs for n in _named(pr)})
-    return write_cards([(pr, partial(compose, inputs(pr, titles), pr.disposition)) for pr in prs],
+    return write_cards([[pr] for pr in prs],
+                       lambda batch: [compose(inputs(pr, titles), pr.disposition) for pr in batch],
                        lambda pr, got, started: _record(store, pr, got, started=started, trigger=trigger),
                        concurrency=CONCURRENCY)
 
