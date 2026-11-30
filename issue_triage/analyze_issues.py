@@ -167,8 +167,7 @@ def main(argv: list[str] | None = None) -> int:
             break
     if applied:
         _say("④ writing the issue page's summary cards for the analyzed issues…")
-        cards = issue_display.refresh(store, analyzed, trigger="analyze", concurrency=conc)
-        _say(f"  wrote {cards} summary card(s)")
+        issue_display.refresh(store, analyzed, trigger="analyze", concurrency=conc)
     # Named from the store, so it covers every way an issue can be left behind:
     # an unrecovered batch, and a verdict the agent or the driver dropped.
     _say("re-reading issues to count what is still pending analysis…")

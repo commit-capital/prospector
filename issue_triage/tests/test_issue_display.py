@@ -61,6 +61,20 @@ def test_refresh_ends_quietly_when_the_agent_is_unavailable(tmp_path):
     assert st.load_issue(5).section("display") is None
 
 
+def test_a_card_run_starts_when_its_agent_does_not_when_queued(tmp_path, monkeypatch):
+    st = _seed(tmp_path)
+    st.create_issue(6, META)
+    clock = [0]
+    monkeypatch.setattr(idp.storekit, "now", lambda: f"T{clock[0]}")
+
+    def ask(prompt):
+        clock[0] += 1
+        return GOOD
+    monkeypatch.setattr(idp.display_pass, "ask", ask)
+    idp.refresh(st, [5, 6], trigger="analyze", concurrency=1)
+    assert sorted(r.raw["started"] for r in st.runs() if r.raw["phase"] == idp.PHASE) == ["T0", "T1"]
+
+
 def test_wanted_lists_open_analyzed_issues_without_a_current_card(tmp_path, monkeypatch):
     st = _seed(tmp_path)
     st.create_issue(6, META)
