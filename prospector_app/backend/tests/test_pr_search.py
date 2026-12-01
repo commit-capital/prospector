@@ -99,7 +99,7 @@ def test_search_agent_uses_tool_free_classifier(monkeypatch):
         captured["cmd"] = cmd
         return Process()
 
-    monkeypatch.setattr(pr_search.subproc, "spawn", spawn)
+    monkeypatch.setattr(pr_search.claude_backend.subproc, "spawn", spawn)
     monkeypatch.setattr(pr_search.claude_backend, "classifier_flags",
                         lambda: ["CLASSIFIER-ONLY"])
     assert asyncio.run(pr_search.search_to_spec("cluster nine")) == {"cluster": 9}

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api, type FilterSpec, type PRRow, type QueryResult, type DeepResult } from "../api";
+import { api, type FilterSpec, type PRRow, type QueryResult } from "../api";
 import { COLUMNS, type CellCtx, type ColumnDef } from "../components/explorer/columns";
 import { reuseRows } from "../components/explorer/rowReuse";
 import { LaneChips } from "../components/explorer/LaneChips";
@@ -8,15 +8,15 @@ import { FilterControls } from "../components/explorer/FilterControls";
 import { ColumnToggles } from "../components/shared/ColumnToggles";
 import { ColumnHeaderTools, ColumnWidthStyle } from "../components/shared/ColumnHeaderTools";
 import { columnDragProps } from "../columnLayout";
-import { ExplorerSearchBar } from "../components/explorer/ExplorerSearchBar";
+import { AgentSearchBar, DeepSearchBanner } from "../components/shared/AgentSearch";
+import { useDeepSearch } from "../useDeepSearch";
 import { BulkActionBar, type BulkAction } from "../components/explorer/BulkActionBar";
 import { BulkConfirmDialog } from "../components/explorer/BulkConfirmDialog";
 import { FilterSummary } from "../components/shared/FilterSummary";
 import { buildPrFilterParts } from "../components/explorer/prFilterParts";
 import { ColumnFilterPopout, FILTERABLE_COLS, isColFilterActive } from "../components/explorer/ColumnFilterPopout";
-import { InfoTip, Term } from "../components/InfoTip";
+import { Term } from "../components/InfoTip";
 import { SuggestedActions } from "../components/SuggestedActions";
-import { term } from "../glossary";
 import { usePRFlyout } from "../usePRFlyout";
 import { makeRowOpen, stopRowOpen } from "../rowOpen";
 import { useColumnPrefs } from "../useColumnPrefs";
@@ -146,13 +146,11 @@ export default function PRExplorer() {
   const effectivePageSize = pageSize === "all" ? ALL_ROWS_LIMIT : pageSize;
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pending, setPending] = useState<{ action: BulkAction; comment: string; canonical?: number; perPr: boolean; reviewer?: string } | null>(null);
-  const { reviewers } = useExec();
+  const { reviewers, activeReviewers } = useExec();
   const reviewerLabels = useMemo(
     () => Object.fromEntries(reviewers.map((r) => [r.id, r.label])), [reviewers]);
   // Deep Search overlay: an agent-judged result set over the current filters.
-  const [deep, setDeep] = useState<{ query: string; result: DeepResult } | null>(null);
-  const [deepBusy, setDeepBusy] = useState(false);
-  const [deepProgress, setDeepProgress] = useState<{ done: number; total: number } | null>(null);
+  const deep = useDeepSearch("prs");
   // Which column's filter popout is open, and where to anchor it.
   const [openFilter, setOpenFilter] = useState<{ key: string; rect: DOMRect } | null>(null);
 
@@ -163,7 +161,7 @@ export default function PRExplorer() {
     p.delete("pr"); // a new query closes any open flyout from the prior result set
     setParams(p);
     setPage(1); // a new query starts over at the first page
-    setDeep(null); // a new filter/search invalidates the deep-search overlay
+    deep.clear(); // a new filter/search invalidates the deep-search overlay
   };
 
   // Keep the search bar text in the URL (live, replace-mode to avoid history spam)
@@ -196,9 +194,7 @@ export default function PRExplorer() {
   // Deep Search overlays its agent-judged PR-number set onto the engine via the
   // transient `numbers` filter, so sorting + pagination still come from the
   // server (and the URL stays the user's filters, not a giant id list).
-  const deepIds = useMemo(() => deep ? deep.result.matches.map((m) => m.pr) : null, [deep]);
-  const deepReasons = useMemo(
-    () => new Map((deep?.result.matches ?? []).map((m) => [m.pr, m.reason])), [deep]);
+  const { ids: deepIds, reasons: deepReasons } = deep;
   const effSpec: FilterSpec = deepIds ? { ...spec, numbers: deepIds } : spec;
   const deepKey = deepIds ? deepIds.join(",") : "";
 
@@ -212,7 +208,7 @@ export default function PRExplorer() {
   if (specKey !== prevSpecKey) {
     setPrevSpecKey(specKey);
     setPage(1);
-    setDeep(null);
+    deep.clear();
   }
   const queryOpts = {
     sort: sortKey || undefined, direction: dir || undefined,
@@ -321,22 +317,27 @@ export default function PRExplorer() {
 
   // Deep Search: agent-judge the current match set against the query text.
   const runDeep = async (query: string) => {
-    if (!query.trim() || deepBusy) return;
-    const candidates = res?.match_ids ?? [];
-    if (!candidates.length) return;
-    setDeepBusy(true);
-    setDeepProgress({ done: 0, total: candidates.length });
-    try {
-      const result = await api.deepSearch(query, candidates, setDeepProgress);
-      setDeep({ query, result });
+    if (await deep.run(query, res?.match_ids ?? [])) {
       setSelected(new Set()); // the prior selection was over the un-judged set
       setPage(1);
-    } finally {
-      setDeepBusy(false);
-      setDeepProgress(null);
     }
   };
-  const clearDeep = () => { setDeep(null); setPage(1); };
+  const clearDeep = () => { deep.clear(); setPage(1); };
+  // A bare PR number ("620" or "#620") is already the `numbers` filter; the rest
+  // goes to the NL translator.
+  const askPrs = async (q: string): Promise<string> => {
+    const prNumber = q.match(/^#?(\d+)$/);
+    if (prNumber) {
+      setSpec({ numbers: [Number(prNumber[1])] });
+      return `interpreted as PR #${prNumber[1]}`;
+    }
+    const { spec: next, note } = await api.searchPrs(q);
+    setSpec(next);
+    return note;
+  };
+  const active = activeReviewers();
+  const example = active.some((r) => r.id === "greptile") ? "greptile < 3, "
+    : active.length ? `${active[0].label} failing, ` : "";
 
   const totalPages = res ? Math.max(1, Math.ceil(res.total / effectivePageSize)) : 1;
   const hasPrev = page > 1;
@@ -366,7 +367,9 @@ export default function PRExplorer() {
         <span className="muted small kb-hint">j/k rows · Enter open · x select</span>
       </div>
       <SuggestedActions view="prs" reserve />
-      <ExplorerSearchBar value={searchQ} onTextChange={setSearchText} onSpec={setSpec} onDeepSearch={runDeep} deepBusy={deepBusy} deepProgress={deepProgress} />
+      <AgentSearchBar value={searchQ} onTextChange={setSearchText} unit="PR" ask={askPrs}
+        placeholder={`e.g. ${example}touches src/auth, non-test lines > 500, or describe what to look for`}
+        onDeepSearch={runDeep} deepBusy={deep.busy} deepProgress={deep.progress} />
       <LaneChips spec={spec} onChange={setSpec} />
       <div className="explorer-toolbar">
         <FilterControls spec={spec} onChange={setSpec} visibleColKeys={new Set(visibleColumns.map((c) => c.key))} />
@@ -374,19 +377,7 @@ export default function PRExplorer() {
           wrap={wrap} setWrap={setWrap} />
       </div>
       <FilterSummary parts={buildPrFilterParts(spec, setSpec, reviewerLabels)} total={res?.total ?? null} />
-      {deep && (
-        <div className="deep-banner">
-          <span className="deep-msg">
-            🪄 Deep search <b>“{deep.query}”</b> — <b>{deep.result.matches.length}</b> matched of {deep.result.total} judged
-            {deep.result.from_cache > 0 && <span className="muted small"> · {deep.result.from_cache} reused</span>}
-          </span>
-          {deep.result.capped && (
-            <span className="chip chip-yellow sm" title={`Hit the ${deep.result.total}-PR ceiling — narrow with filters first to judge more.`}>capped</span>
-          )}
-          <InfoTip entry={term("deep-search")} cue={false}><span className="chip chip-blue sm">agent-judged</span></InfoTip>
-          <button className="link-btn" onClick={clearDeep}>clear</button>
-        </div>
-      )}
+      {deep.deep && <DeepSearchBanner deep={deep.deep} unit="PR" onClear={clearDeep} />}
 
       <BulkActionBar selected={[...selected]}
         onApply={(args) => setPending(args)} />

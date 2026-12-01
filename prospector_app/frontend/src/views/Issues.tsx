@@ -1,7 +1,9 @@
 import { AuthorReturnNote } from "../components/AuthorReturn";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api, type IssueRow, type IssueDupGroup, type IssuePR, type IssueExecResult, type IssueCloseItem, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueLikelyFixedItem } from "../api";
+import { api, type IssueRow, type IssueDupGroup, type IssuePR, type IssueExecResult, type IssueCloseItem, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueLikelyFixedItem, type IssueSearchSpec } from "../api";
+import { AgentSearchBar, DeepReasonChip, DeepSearchBanner } from "../components/shared/AgentSearch";
+import { useDeepSearch } from "../useDeepSearch";
 import { PRLink } from "../components/PRLink";
 import { GitHubPRLink } from "../components/GitHubPRLink";
 import { SuggestedActions } from "../components/SuggestedActions";
@@ -465,6 +467,7 @@ type IssueCellCtx = {
   results: Record<number, IssueExecResult>;
   expanded: Set<number>;
   toggleExpand: (n: number) => void;
+  deepReasons: Map<number, string>;
 };
 type IssueColumn = Column<IssueRow, IssueCellCtx> & { sortKey?: IssueSortKey };
 
@@ -480,8 +483,9 @@ const ISSUE_COLUMNS: IssueColumn[] = [
       )}
     </> },
   { key: "title", label: "Title", defaultOn: true, fixed: true, sortKey: "title", cellClass: "col-text",
-    cell: (r) => <>
+    cell: (r, { deepReasons }) => <>
       {r.title}{r.is_dup && r.canonical != null && <span className="muted small" title={`Duplicate of #${r.canonical}`}> · dup of <IssueLink n={r.canonical} /></span>}
+      {" "}<DeepReasonChip reason={deepReasons.get(r.number)} />
       {r.author_return && <div className="small muted"><AuthorReturnNote ret={r.author_return} /></div>}
     </> },
   { key: "status", label: "Status", defaultOn: false, cellClass: "small col-text",
@@ -524,8 +528,8 @@ const ISSUE_COLUMNS: IssueColumn[] = [
 
 function AllIssuesTable({
   rows, total, page, q, sortKey, sortDir, loading, dispFilter, stateFilter, fixFilter, maintainerFilter, cameBackFilter,
-  onQ, onPage, onSort, onDispFilter, onStateFilter, onFixFilter, onMaintainerFilter, onCameBackFilter, filterSpec, onFilterSpecChange,
-  selected, results, onToggle, onToggleAll, closeBar,
+  onPage, onSort, onDispFilter, onStateFilter, onFixFilter, onMaintainerFilter, onCameBackFilter, filterSpec, onFilterSpecChange,
+  onClearFilters, search, deepReasons, selected, results, onToggle, onToggleAll, closeBar,
 }: {
   rows: IssueRow[];
   total: number;
@@ -539,7 +543,6 @@ function AllIssuesTable({
   fixFilter: string;
   maintainerFilter: boolean;
   cameBackFilter: boolean;
-  onQ: (q: string) => void;
   onPage: (page: number) => void;
   onSort: (key: IssueSortKey) => void;
   onDispFilter: (d: string) => void;
@@ -549,6 +552,9 @@ function AllIssuesTable({
   onCameBackFilter: (on: boolean) => void;
   filterSpec: IssueFilterSpec;
   onFilterSpecChange: (next: IssueFilterSpec) => void;
+  onClearFilters: () => void;
+  search: React.ReactNode;
+  deepReasons: Map<number, string>;
   selected: Set<number>;
   results: Record<number, IssueExecResult>;
   onToggle: (n: number) => void;
@@ -597,7 +603,7 @@ function AllIssuesTable({
     if (e.metaKey || e.ctrlKey) { e.preventDefault(); onToggle(n); return; }
     openIssue(n);
   };
-  const filterParts = buildIssueFilterParts(filterSpec);
+  const filterParts = [...(q ? [`text contains "${q}"`] : []), ...buildIssueFilterParts(filterSpec)];
   // Canonical rows whose folded dup-group members are shown inline.
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const toggleExpand = (n: number): void => {
@@ -610,8 +616,8 @@ function AllIssuesTable({
 
   return (
     <>
+      {search}
       <div className="table-toolbar">
-        <input className="search" placeholder="Search issues…" value={q} onChange={(e) => onQ(e.target.value)} />
         <div className="segmented" title="Filter by GitHub open/closed state">
           {STATE_FILTERS.map((f) => (
             <button key={f.key} className={stateFilter === f.key ? "on" : ""}
@@ -640,7 +646,7 @@ function AllIssuesTable({
           title="Filter by GitHub label (substring match)"
           onChange={(e) => onFilterSpecChange({ ...filterSpec, labels: e.target.value || undefined })} />
         {filterParts.length > 0 && (
-          <button className="link-btn" onClick={() => onFilterSpecChange({})}>Clear filters</button>
+          <button className="link-btn" onClick={onClearFilters}>Clear filters</button>
         )}
         <ColumnToggles columns={orderedColumns} isOn={colOn} toggle={toggleCol} reset={resetCols} />
         <span className="muted small">
@@ -692,7 +698,7 @@ function AllIssuesTable({
                   </td>
                   {visibleColumns.map((col) => (
                     <td key={col.key} className={`c-${col.key} ${col.cellClass ?? ""}`} onClick={col.stopOpen ? stopRowOpen : undefined}>
-                      {col.cell(row, { sub, results, expanded, toggleExpand })}
+                      {col.cell(row, { sub, results, expanded, toggleExpand, deepReasons })}
                     </td>
                   ))}
                 </tr>
@@ -747,25 +753,37 @@ export default function Issues() {
   // Per-column filters (author/pain/repro/subsystem/dups/linked-PRs/labels) —
   // the issue-side analog of PR Explorer's filter spec (#494).
   const [filterSpec, setFilterSpec] = useState<IssueFilterSpec>(ISSUE_TABLE_FIRST_PAGE.filterSpec);
+  const [searchText, setSearchText] = useState("");
+  const deep = useDeepSearch("issues");
+  const deepIds = deep.ids ?? undefined;
   const tableRead = useMemo(() => issueTableRead({
     q, sortKey, sortDir, disposition: dispFilter, state: stateFilter, fix: fixFilter,
-    maintainer: maintainerFilter, cameBack: cameBackFilter, page, filterSpec,
-  }), [q, sortKey, sortDir, dispFilter, stateFilter, fixFilter, maintainerFilter, cameBackFilter, page, filterSpec]);
+    maintainer: maintainerFilter, cameBack: cameBackFilter, page, filterSpec, numbers: deepIds,
+  }), [q, sortKey, sortDir, dispFilter, stateFilter, fixFilter, maintainerFilter, cameBackFilter, page, filterSpec, deepIds]);
   // A first page the tab prefetch already read paints at once; the effect
   // below reads it again.
   const [rows, setRows] = useState<IssueRow[]>(() => peekRead(tableRead)?.items ?? []);
   const [total, setTotal] = useState(() => peekRead(tableRead)?.total ?? 0);
+  // Every matching issue, not just this page: Deep Search's candidates.
+  const [matchIds, setMatchIds] = useState<number[]>(() => peekRead(tableRead)?.match_ids ?? []);
   const [err, setErr] = useState<string>();
   const [loadingIssues, setLoadingIssues] = useState(() => peekRead(tableRead) === undefined);
   const [loadingDups, setLoadingDups] = useState(dupLinked);
   const [dupsLoaded, setDupsLoaded] = useState(false);
   const [loadingLikely, setLoadingLikely] = useState(dupLinked);
   const [likelyLoaded, setLikelyLoaded] = useState(false);
-  // Selection is scoped to the visible page: search/sort/page changes (onQ,
-  // onPage, clickSort) clear it so a close can never hit an issue that has
-  // scrolled out of view.
+  // Selection is scoped to the visible page: search/sort/page changes clear it
+  // so a close can never hit an issue that has scrolled out of view.
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [issueResults, setIssueResults] = useState<Record<number, IssueExecResult>>({});
+  // A filter or sort change starts over at page 1 with no Deep Search overlay.
+  const restart = () => {
+    setLoadingIssues(true); setPage(1); setSelected(new Set()); setIssueResults({}); deep.clear();
+  };
+  const setFlagParams = (flags: Record<string, boolean>) => setSp((prev) => {
+    for (const [k, on] of Object.entries(flags)) { if (on) prev.set(k, "1"); else prev.delete(k); }
+    return prev;
+  }, { replace: true });
   const [pendingClose, setPendingClose] = useState<IssueClosePlan | null>(null);
 
   useEffect(() => {
@@ -776,6 +794,7 @@ export default function Issues() {
         if (!active) return;
         setRows(d.items);
         setTotal(d.total);
+        setMatchIds(d.match_ids);
         setLoadingIssues(false);
         // While the backend's PR snapshot is still cold-loading, the rows lack
         // PR states and author stats (and a Linked-PRs sort lacks its
@@ -798,12 +817,9 @@ export default function Issues() {
   if (dispParam !== prevFilterParams[0] || fixParam !== prevFilterParams[1]) {
     setPrevFilterParams([dispParam, fixParam]);
     if (dispFromUrl !== dispFilter || fixFromUrl !== fixFilter) {
-      setLoadingIssues(true);
+      restart();
       setDispFilter(dispFromUrl);
       setFixFilter(fixFromUrl);
-      setPage(1);
-      setSelected(new Set());
-      setIssueResults({});
     }
     if (sp.get("dup") == null) setTab("all");
   }
@@ -812,11 +828,8 @@ export default function Issues() {
   if (maintainerFromUrl !== prevMaintainerParam) {
     setPrevMaintainerParam(maintainerFromUrl);
     if (maintainerFromUrl !== maintainerFilter) {
-      setLoadingIssues(true);
+      restart();
       setMaintainerFilter(maintainerFromUrl);
-      setPage(1);
-      setSelected(new Set());
-      setIssueResults({});
     }
   }
 
@@ -824,11 +837,8 @@ export default function Issues() {
   if (cameBackFromUrl !== prevCameBackParam) {
     setPrevCameBackParam(cameBackFromUrl);
     if (cameBackFromUrl !== cameBackFilter) {
-      setLoadingIssues(true);
+      restart();
       setCameBackFilter(cameBackFromUrl);
-      setPage(1);
-      setSelected(new Set());
-      setIssueResults({});
     }
     if (cameBackFromUrl) setTab("all");
   }
@@ -884,13 +894,32 @@ export default function Issues() {
     setSortKey(next.key);
     setSortDir(next.dir);
   };
-  const changeFilterSpec = (next: IssueFilterSpec) => {
-    setLoadingIssues(true);
-    setFilterSpec(next);
-    setPage(1);
-    setSelected(new Set());
-    setIssueResults({});
+  const changeFilterSpec = (next: IssueFilterSpec) => { restart(); setFilterSpec(next); };
+  // The translator's spec replaces every filter; what it leaves out resets.
+  const applySearch = (spec: IssueSearchSpec) => {
+    const { q: nextQ = "", state = ISSUE_TABLE_FIRST_PAGE.state, disposition = "", fix_status = "",
+      maintainer = false, author_return = false, ...columns } = spec;
+    restart();
+    setQ(nextQ); setStateFilter(state); setDispFilter(disposition); setFixFilter(fix_status);
+    setMaintainerFilter(maintainer); setCameBackFilter(author_return); setFilterSpec(columns);
+    setFlagParams({ maintainer, came_back: author_return });
   };
+  const askIssues = async (text: string): Promise<string> => {
+    const n = text.match(/^#?(\d+)$/);
+    if (n) {
+      applySearch({ q: n[1], state: "all" });
+      return `searching for #${n[1]}`;
+    }
+    const { spec, note } = await api.searchIssues(text);
+    if (Object.keys(spec).length) applySearch(spec);
+    return note;
+  };
+  const runDeep = async (text: string) => {
+    if (await deep.run(text, matchIds)) {
+      setLoadingIssues(true); setPage(1); setSelected(new Set()); setIssueResults({});
+    }
+  };
+  const clearDeep = () => { setLoadingIssues(true); setPage(1); deep.clear(); };
 
   const toggleOne = (n: number) =>
     setSelected((s) => { const next = new Set(s); if (next.has(n)) next.delete(n); else next.add(n); return next; });
@@ -969,24 +998,23 @@ export default function Issues() {
           fixFilter={fixFilter}
           maintainerFilter={maintainerFilter}
           cameBackFilter={cameBackFilter}
-          onQ={(next) => { setLoadingIssues(true); setQ(next); setPage(1); setSelected(new Set()); setIssueResults({}); }}
           onPage={(next) => { setLoadingIssues(true); setPage(next); setSelected(new Set()); setIssueResults({}); }}
-          onDispFilter={(d) => { setLoadingIssues(true); setDispFilter(d); setPage(1); setSelected(new Set()); setIssueResults({}); }}
-          onStateFilter={(s) => { setLoadingIssues(true); setStateFilter(s); setPage(1); setSelected(new Set()); setIssueResults({}); }}
-          onFixFilter={(f) => { setLoadingIssues(true); setFixFilter(f); setPage(1); setSelected(new Set()); setIssueResults({}); }}
-          onMaintainerFilter={(on) => {
-            setLoadingIssues(true); setMaintainerFilter(on); setPage(1); setSelected(new Set()); setIssueResults({});
-            setSp((prev) => { if (on) prev.set("maintainer", "1"); else prev.delete("maintainer"); return prev; },
-              { replace: true });
-          }}
-          onCameBackFilter={(on) => {
-            setLoadingIssues(true); setCameBackFilter(on); setPage(1); setSelected(new Set()); setIssueResults({});
-            setSp((prev) => { if (on) prev.set("came_back", "1"); else prev.delete("came_back"); return prev; },
-              { replace: true });
-          }}
+          onDispFilter={(d) => { restart(); setDispFilter(d); }}
+          onStateFilter={(s) => { restart(); setStateFilter(s); }}
+          onFixFilter={(f) => { restart(); setFixFilter(f); }}
+          onMaintainerFilter={(on) => { restart(); setMaintainerFilter(on); setFlagParams({ maintainer: on }); }}
+          onCameBackFilter={(on) => { restart(); setCameBackFilter(on); setFlagParams({ came_back: on }); }}
           onSort={clickSort}
           filterSpec={filterSpec}
           onFilterSpecChange={changeFilterSpec}
+          onClearFilters={() => { restart(); setQ(""); setFilterSpec({}); }}
+          search={<>
+            <AgentSearchBar value={searchText} onTextChange={setSearchText} unit="issue" ask={askIssues}
+              placeholder="e.g. closed bugs filed by maintainers, repro A or B, waiting on the reporter, or describe what to look for"
+              onDeepSearch={runDeep} deepBusy={deep.busy} deepProgress={deep.progress} />
+            {deep.deep && <DeepSearchBanner deep={deep.deep} unit="issue" onClear={clearDeep} />}
+          </>}
+          deepReasons={deep.reasons}
           selected={selected}
           results={issueResults}
           onToggle={toggleOne}

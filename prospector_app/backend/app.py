@@ -54,6 +54,7 @@ from prospector_app.backend import feedback
 from prospector_app.backend import home_progress
 from prospector_app.backend import instance
 from prospector_app.backend import issue_data
+from prospector_app.backend import issue_search
 from prospector_app.backend import issues as issues_mod
 from prospector_app.backend import jobs
 from prospector_app.backend import freshness_live
@@ -520,7 +521,7 @@ async def prs_deep_search(payload: dict = Body(...)):
     prs = [int(n) for n in (payload.get("prs") or [])]
 
     async def gen():
-        async for ev in deep_search.stream(query, prs):
+        async for ev in deep_search.stream(deep_search.PRS, query, prs):
             yield {"event": ev.pop("type"), "data": json.dumps(ev)}
     return EventSourceResponse(gen())
 
@@ -1298,7 +1299,7 @@ def list_issues():
 def issues_query(payload: dict = Body(default_factory=dict)):
     """Paginated Issue-table endpoint. Body: {q?, sort?, direction?, disposition?,
     state?, author?, pain?, repro_grade?, subsystem?, dups?, linked_prs?, labels?,
-    collapse_dups?, fix_status?, maintainer?, author_return?, offset?, limit?}; disposition "none" selects unanalyzed
+    collapse_dups?, fix_status?, maintainer?, author_return?, numbers?, offset?, limit?}; disposition "none" selects unanalyzed
     issues, state "open"/"closed" filters by lifecycle ("all"/absent returns
     both). See issues.query_issues for the per-field filter semantics."""
     return issues_mod.query_issues(
@@ -1316,8 +1317,33 @@ def issues_query(payload: dict = Body(default_factory=dict)):
         fix_status=payload.get("fix_status") or None,
         maintainer=payload.get("maintainer"),
         author_return=bool(payload.get("author_return")),
+        numbers=payload.get("numbers"),
         offset=int(payload.get("offset", 0)), limit=min(int(payload.get("limit", 50)), 500),
     )
+
+
+@app.post("/api/issues/search")
+async def issues_search(payload: dict = Body(...)):
+    """NL query -> validated Issues-table filters. Returns {spec, note}."""
+    query = (payload.get("query") or "").strip()
+    if not query:
+        return {"spec": {}, "note": ""}
+    spec = await issue_search.search_to_spec(query)
+    note = "interpreted as the filters below" if spec else "couldn't parse that into filters — try rephrasing"
+    return {"spec": spec, "note": note}
+
+
+@app.post("/api/issues/deep-search")
+async def issues_deep_search(payload: dict = Body(...)):
+    """Agentic deep search over a candidate issue set, streamed SSE. Body:
+    {query, issues}; frames as /api/prs/deep-search."""
+    query = (payload.get("query") or "").strip()
+    issues = [int(n) for n in (payload.get("issues") or [])]
+
+    async def gen():
+        async for ev in deep_search.stream(deep_search.ISSUES, query, issues):
+            yield {"event": ev.pop("type"), "data": json.dumps(ev)}
+    return EventSourceResponse(gen())
 
 
 @app.get("/api/issues/duplicates")

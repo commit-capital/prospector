@@ -15,6 +15,7 @@ import { AuthorHover } from "../AuthorHover";
 import { LinkedIssues } from "../LinkedIssues";
 import { stateLabel, stateTone, statusText } from "../prStatus";
 import type { Column } from "../shared/columns";
+import { DeepReasonChip } from "../shared/AgentSearch";
 
 // Visual aid: a star trails a trusted contributor's handle wherever authors
 // are shown (the profile's trusted_authors list, surfaced per-row as trusted_author).
@@ -238,12 +239,7 @@ export const COLUMNS: ColumnDef[] = [
             </span>
           </InfoTip>
         )}
-        {ctx.deepReasons.has(r.number) && (
-          <InfoTip cue={false} focusable={false}
-            entry={{ title: "Why Deep Search matched this", meaning: ctx.deepReasons.get(r.number) || "(the agent gave no reason)" }}>
-            <span className="chip chip-blue sm">🪄 why</span>
-          </InfoTip>
-        )}
+        <DeepReasonChip reason={ctx.deepReasons.get(r.number)} />
       </span>
     ) },
   { key: "conflicts", label: "Conflicts", defaultOn: true, term: "col.conflicts",

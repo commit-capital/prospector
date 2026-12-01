@@ -510,6 +510,7 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
                  fix_status: str | list[str] | None = None,
                  maintainer: bool | None = None,
                  author_return: bool = False,
+                 numbers: list[int] | None = None,
                  offset: int = 0, limit: int = 50) -> dict:
     """Paginated issue-table query. Uses the light cached snapshot for filtering
     and sorting, then hydrates only the returned page with full candidate PR data.
@@ -529,7 +530,9 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
     `maintainer` keeps the issues whose author is (True) or is not (False) a
     `gates.priority_author`. `author_return` keeps the open issues an author
     reopened after we closed them or opened as a follow-up to our close
-    (author_returns). While the PR snapshot is still cold-loading, the result carries
+    (author_returns). `numbers` keeps only those issues (a deep-search overlay).
+    `match_ids` lists every matching issue in table order, folded members after
+    their canonical. While the PR snapshot is still cold-loading, the result carries
     `pr_states_loading` true and answers immediately with unhydrated linked-PR
     chips, no author stats, and (for sort=prs) no merged-fixer ranking — the
     view refetches until the flag clears."""
@@ -572,6 +575,9 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
         rows = [r for r in rows if r["maintainer"] == maintainer]
     if author_return:
         rows = [r for r in rows if r["author_return"] is not None]
+    if numbers is not None:
+        wanted_numbers = set(numbers)
+        rows = [r for r in rows if r["number"] in wanted_numbers]
     if labels:
         needle_label = labels.strip().lower()
         if needle_label:
@@ -589,6 +595,7 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
         rows = _collapse_dup_members(rows)
     _sort_rows(rows, sort, direction)
     total = len(rows)
+    match_ids = [n for r in rows for n in (r["number"], *(d["number"] for d in r.get("dup_rows", [])))]
     page = rows[offset:offset + limit]
     full = issue_data.load_full_issues([r["number"] for r in page])
     hydrated = []
@@ -598,7 +605,7 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
             row["dup_rows"] = r["dup_rows"]
         hydrated.append(row)
     return {"items": hydrated, "total": total, "offset": offset, "limit": limit,
-            "pr_states_loading": pr_states_loading}
+            "match_ids": match_ids, "pr_states_loading": pr_states_loading}
 
 
 _dup_groups_cache: tuple[tuple[str | None, str | None, int], list[dict]] | None = None
