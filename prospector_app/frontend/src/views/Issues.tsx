@@ -776,10 +776,9 @@ export default function Issues() {
   // so a close can never hit an issue that has scrolled out of view.
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [issueResults, setIssueResults] = useState<Record<number, IssueExecResult>>({});
-  // A filter or sort change starts over at page 1 with no Deep Search overlay.
-  const restart = () => {
-    setLoadingIssues(true); setPage(1); setSelected(new Set()); setIssueResults({}); deep.clear();
-  };
+  const startOver = () => { setLoadingIssues(true); setPage(1); setSelected(new Set()); setIssueResults({}); };
+  // A filter change also drops the Deep Search overlay, which judged the old result.
+  const restart = () => { startOver(); deep.clear(); };
   const setFlagParams = (flags: Record<string, boolean>) => setSp((prev) => {
     for (const [k, on] of Object.entries(flags)) { if (on) prev.set(k, "1"); else prev.delete(k); }
     return prev;
@@ -886,10 +885,7 @@ export default function Issues() {
   if (err) return <div className="error">Failed to load issues: {err}</div>;
   const dupCount = groups.reduce((n, g) => n + g.dups.length, 0);
   const clickSort = (key: IssueSortKey) => {
-    setLoadingIssues(true);
-    setPage(1);
-    setSelected(new Set());
-    setIssueResults({});
+    startOver();
     const next = cycleSort({ key: sortKey, dir: sortDir }, key, ISSUE_DESC_FIRST);
     setSortKey(next.key);
     setSortDir(next.dir);
@@ -915,11 +911,9 @@ export default function Issues() {
     return note;
   };
   const runDeep = async (text: string) => {
-    if (await deep.run(text, matchIds)) {
-      setLoadingIssues(true); setPage(1); setSelected(new Set()); setIssueResults({});
-    }
+    // Mid-load, matchIds still describes the previous filters.
+    if (!loadingIssues && await deep.run(text, matchIds)) startOver();
   };
-  const clearDeep = () => { setLoadingIssues(true); setPage(1); deep.clear(); };
 
   const toggleOne = (n: number) =>
     setSelected((s) => { const next = new Set(s); if (next.has(n)) next.delete(n); else next.add(n); return next; });
@@ -1012,7 +1006,7 @@ export default function Issues() {
             <AgentSearchBar value={searchText} onTextChange={setSearchText} unit="issue" ask={askIssues}
               placeholder="e.g. closed bugs filed by maintainers, repro A or B, waiting on the reporter, or describe what to look for"
               onDeepSearch={runDeep} deepBusy={deep.busy} deepProgress={deep.progress} />
-            {deep.deep && <DeepSearchBanner deep={deep.deep} unit="issue" onClear={clearDeep} />}
+            {deep.deep && <DeepSearchBanner deep={deep.deep} unit="issue" onClear={restart} />}
           </>}
           deepReasons={deep.reasons}
           selected={selected}

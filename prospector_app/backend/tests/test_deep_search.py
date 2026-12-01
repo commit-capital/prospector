@@ -184,14 +184,14 @@ def test_stream_store_reads_leave_the_event_loop_free(monkeypatch, tmp_path):
     assert asyncio.run(go()) >= 10
 
 
-def _fake_issues(content_time="t1"):
+def _fake_issues(content_time="t1", title="i", labels=()):
     from issue_triage.issue_model import Issue
-    return {n: Issue(None, {"issue": n, "meta": {"title": f"i{n}", "body": "B" * 1000,
+    return {n: Issue(None, {"issue": n, "meta": {"title": f"{title}{n}", "body": "B" * 1000, "labels": list(labels),
                                                  "updated_at": "u", "content_updated_at": content_time}})
             for n in (1, 2)}
 
 
-def test_issue_stream_judges_by_content_time_in_its_own_cache(monkeypatch, tmp_path):
+def test_issue_stream_judges_by_fact_sheet_in_its_own_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(deep_search, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(deep_search.issue_data, "issues", _fake_issues)
     seen = []
@@ -206,9 +206,10 @@ def test_issue_stream_judges_by_content_time_in_its_own_cache(monkeypatch, tmp_p
     assert seen == ["issues"] and (tmp_path / "issue").is_dir()
     assert not list(tmp_path.glob("*.json"))                     # PR cache untouched
 
-    # A material change to the issue re-judges it; an unchanged one is reused.
+    # An unchanged issue is reused; a label change the judge would see re-judges
+    # it even though the issue's content time did not move.
     assert _collect("flaky login", [1, 2], deep_search.ISSUES)[-1]["from_cache"] == 2
-    monkeypatch.setattr(deep_search.issue_data, "issues", lambda: _fake_issues("t2"))
+    monkeypatch.setattr(deep_search.issue_data, "issues", lambda: _fake_issues(labels=["bug"]))
     assert _collect("flaky login", [1, 2], deep_search.ISSUES)[-1]["judged"] == 2
 
 
@@ -223,3 +224,17 @@ def test_issue_deep_search_route_uses_the_issue_subject(monkeypatch):
     monkeypatch.setattr(appmod.deep_search, "stream", fake_stream)
     r = TestClient(appmod.app).post("/api/issues/deep-search", json={"query": "x", "issues": [7]})
     assert r.status_code == 200 and '"number": 7' in r.text
+
+
+def test_rejudging_drops_a_subjects_older_verdicts(monkeypatch, tmp_path):
+    monkeypatch.setattr(deep_search, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(deep_search.issue_data, "issues", _fake_issues)
+
+    async def fake_judge(noun, query, records, sem):
+        return {r["number"]: {"match": True, "reason": "ok"} for r in records}
+    monkeypatch.setattr(deep_search, "_judge_batch", fake_judge)
+
+    _collect("q", [1, 2], deep_search.ISSUES)
+    monkeypatch.setattr(deep_search.issue_data, "issues", lambda: _fake_issues("t2", title="changed"))
+    _collect("q", [1, 2], deep_search.ISSUES)
+    assert len(deep_search._load_cache("issue", "q")) == 2

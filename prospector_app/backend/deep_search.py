@@ -126,18 +126,20 @@ def _pr_versions(ns: list[int]) -> dict[int, str]:
 
 def _pr_records(ns: list[int]) -> list[dict]:
     store, bodies = data.prs(), data.pr_bodies(ns)
-    return [compact_record(store[n], bodies.get(n)) for n in ns]
+    return [compact_record(store[n], bodies.get(n)) for n in ns if n in store]
 
 
 def _issue_versions(ns: list[int]) -> dict[int, str]:
+    """A hash of each issue's fact sheet: labels, closes and re-analysis change
+    what the judge sees without moving the issue's content time."""
     issues = issue_data.issues()
-    return {n: issues[n].content_updated_at or issues[n].updated_at or ""
+    return {n: hashlib.sha256(json.dumps(compact_issue(issues[n]), sort_keys=True).encode()).hexdigest()[:16]
             for n in ns if n in issues}
 
 
 def _issue_records(ns: list[int]) -> list[dict]:
     issues = issue_data.issues()
-    return [compact_issue(issues[n]) for n in ns]
+    return [compact_issue(issues[n]) for n in ns if n in issues]
 
 
 PRS = Subject("pull requests", "", _pr_versions, _pr_records)
@@ -208,8 +210,8 @@ async def stream(subject: Subject, query: str, numbers: list[int]) -> AsyncItera
     candidates = list(dict.fromkeys(int(n) for n in (numbers or [])))
     capped = len(candidates) > MAX_CANDIDATES
     candidates = candidates[:MAX_CANDIDATES]
-    # The snapshot can still be on its first load, and the PR bodies are a
-    # store read; both wait on a worker thread so the event loop keeps serving.
+    # The snapshot can still be on its first load and the PR bodies are a store
+    # read, so both run on a worker thread to keep the event loop serving.
     versions = await asyncio.to_thread(subject.versions, candidates)
     total = len(versions)
 
@@ -232,6 +234,9 @@ async def stream(subject: Subject, query: str, numbers: list[int]) -> AsyncItera
     yield {"type": "progress", "done": done, "total": total}
 
     records = await asyncio.to_thread(subject.records, to_judge)
+    # A re-judged subject's verdicts for its older versions are dead weight.
+    rejudged = {str(n) for n in to_judge}
+    cache = {k: v for k, v in cache.items() if k.split(":", 1)[0] not in rejudged}
     batches = [records[i:i + BATCH_SIZE] for i in range(0, len(records), BATCH_SIZE)]
     sem = asyncio.Semaphore(MAX_CONCURRENCY)
 

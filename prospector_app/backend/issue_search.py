@@ -7,28 +7,19 @@ show, and issues.query_issues produces the rows.
 from __future__ import annotations
 
 from issue_triage import fix_review
+from issue_triage import issue_store
 from prospector_app.backend import claude_backend
 from prospector_app.backend import pr_search
 
 _ENUMS = {
     "state": {"open", "closed", "all"},
-    "disposition": {"link-pr", "close-dup", "close-fixed", "request-changes", "request-repro",
-                    "needs-human", "close-disputed", "none"},
+    # Stored verdicts plus the ones Issue.disposition derives; "none" = unanalyzed.
+    "disposition": {*issue_store.ISSUE_DISPOSITIONS, "request-changes", "close-disputed", "none"},
     "fix_status": {*fix_review.STATUSES, "needs-you", "any", "none"},
 }
 _STRINGS = {"q", "author", "subsystem", "labels"}
 _TRUE_ONLY = {"maintainer", "author_return"}
 _COUNTS = {"pain", "dups", "linked_prs"}
-_GRADES = {"A", "B", "C", "D", "E", "F"}
-
-
-def _cmp(v: object) -> dict | None:
-    if not isinstance(v, dict) or v.get("op") not in ("<", ">"):
-        return None
-    val = v.get("value")
-    if not isinstance(val, (int, float)) or isinstance(val, bool):
-        return None
-    return {"op": v["op"], "value": val}
 
 
 def coerce(raw: object) -> dict:
@@ -47,12 +38,12 @@ def coerce(raw: object) -> dict:
             if v is True:
                 out[k] = True
         elif k in _COUNTS:
-            c = _cmp(v)
-            if c:
+            c = pr_search.num_cmp(v)
+            if c and c["op"] in ("<", ">"):  # the column popout's two ops
                 out[k] = c
         elif k == "repro_grade":
             grades = [v] if isinstance(v, str) else v if isinstance(v, list) else []
-            kept = sorted({g for g in grades if isinstance(g, str) and g in _GRADES})
+            kept = sorted({g for g in grades if isinstance(g, str) and g in issue_store.REPRO_GRADES})
             if kept:
                 out[k] = kept
     return out
@@ -70,7 +61,7 @@ Output ONLY a single JSON object, no prose. Allowed keys:
 - fix_status: the auto-fix factory's status — needs-you (waiting on the operator) | review (fix to review) | question (question for the operator) | running | reporter (waiting on reporter) | pr-open | chosen (going with another PR) | pr-closed | pr-merged | failed (didn't finish) | declined (no fix) | any (any attempt) | none (never attempted)
 - maintainer: true — only issues a maintainer filed
 - author_return: true — only open issues whose author came back after we closed their work
-- repro_grade: list of reproduction grades A (best) through F (worst), e.g. "well reproduced" => ["A","B"]
+- repro_grade: list of reproduction grades from A, B, C, D, F (A best, F worst), e.g. "well reproduced" => ["A","B"]
 - pain/dups/linked_prs: {{"op": "<"|">", "value": <number>}} — community pain score, duplicate count, linked-PR count
 
 Omit any key you're unsure about. Reviewer query: {query}"""

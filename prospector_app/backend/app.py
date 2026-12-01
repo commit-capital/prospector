@@ -1317,7 +1317,7 @@ def issues_query(payload: dict = Body(default_factory=dict)):
         fix_status=payload.get("fix_status") or None,
         maintainer=payload.get("maintainer"),
         author_return=bool(payload.get("author_return")),
-        numbers=payload.get("numbers"),
+        numbers=None if payload.get("numbers") is None else [int(n) for n in payload["numbers"]],
         offset=int(payload.get("offset", 0)), limit=min(int(payload.get("limit", 50)), 500),
     )
 

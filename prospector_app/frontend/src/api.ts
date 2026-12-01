@@ -1885,8 +1885,8 @@ export interface IssueFilterSpec {
  *  plus the toolbar's own controls (issue_search.coerce). */
 export interface IssueSearchSpec extends IssueFilterSpec {
   q?: string;
-  state?: string;
-  disposition?: string;
+  state?: "open" | "closed" | "all";
+  disposition?: IssueTriageDisposition | "none";
   fix_status?: string;
   maintainer?: boolean;
   author_return?: boolean;

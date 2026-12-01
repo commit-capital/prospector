@@ -37,7 +37,7 @@ _INTS = {"cluster", "max_files", "max_total_lines", "max_score", "risk_tier"}
 _OPS = {"<", "<=", "==", ">=", ">"}
 
 
-def _num_cmp(v) -> dict | None:
+def num_cmp(v: object) -> dict | None:
     if not isinstance(v, dict) or v.get("op") not in _OPS:
         return None
     val = v.get("value")
@@ -69,7 +69,7 @@ def coerce(raw) -> dict:
             if isinstance(v, bool):
                 out[k] = v
         elif k in _NUMERIC:
-            c = _num_cmp(v)
+            c = num_cmp(v)
             if c:
                 out[k] = c
         elif k in _INTS:
