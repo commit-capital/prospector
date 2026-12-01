@@ -163,9 +163,10 @@ export interface AutomationStanding {
   answer?: "design" | "review" | "ci";
 }
 
-/** One PR's verdict from Deep Search — the agent's match decision + a short why. */
-interface DeepMatch { pr: number; reason: string }
+/** One PR's or issue's verdict from Deep Search — a match and a short why. */
+interface DeepMatch { number: number; reason: string }
 export interface DeepProgress { done: number; total: number }
+export type DeepKind = "prs" | "issues";
 export interface DeepResult {
   matches: DeepMatch[];
   total: number;       // candidates actually judged (after the cap)
@@ -1880,6 +1881,16 @@ export interface IssueFilterSpec {
   linked_prs?: NumCmp;
   labels?: string;
 }
+/** What the Issues search bar's translator may set: the per-column filters
+ *  plus the toolbar's own controls (issue_search.coerce). */
+export interface IssueSearchSpec extends IssueFilterSpec {
+  q?: string;
+  state?: "open" | "closed" | "all";
+  disposition?: IssueTriageDisposition | "none";
+  fix_status?: string;
+  maintainer?: boolean;
+  author_return?: boolean;
+}
 export type IssueDisposition = "not-planned" | "completed" | "fixed" | "dup";
 /** The issue pipeline's per-issue triage verdict (issue ANALYZE). */
 export type IssueTriageDisposition = "close-dup" | "close-fixed" | "request-changes" | "request-repro"
@@ -2453,10 +2464,12 @@ export const api = {
   queryIssues: (opts: {
     q?: string; sort?: string; direction?: string; disposition?: string; state?: string;
     collapse_dups?: boolean; fix_status?: string | string[]; maintainer?: boolean; author_return?: boolean;
-    offset?: number; limit?: number;
+    numbers?: number[]; offset?: number; limit?: number;
   } & IssueFilterSpec = {}) =>
-    postJson<{ items: IssueRow[]; total: number; offset: number; limit: number; pr_states_loading: boolean }>(
-      "/api/issues/query", opts),
+    postJson<{ items: IssueRow[]; total: number; offset: number; limit: number; match_ids: number[];
+      pr_states_loading: boolean }>("/api/issues/query", opts),
+  searchIssues: (query: string) =>
+    postJson<{ spec: IssueSearchSpec; note: string }>("/api/issues/search", { query }),
   issueDuplicates: () => get<{ groups: IssueDupGroup[] }>("/api/issues/duplicates"),
   issuesAlreadyFixed: () =>
     get<{ fixed: IssueFixedItem[]; likely_fixed: IssueLikelyFixedItem[] }>("/api/issues/already-fixed"),
@@ -2653,13 +2666,13 @@ export const api = {
       body: JSON.stringify({ query }),
     }).then((r) => r.json() as Promise<{ spec: FilterSpec; note: string }>),
 
-  // Agentic Deep Search: judge `prs` against `query`, streaming progress; resolves
-  // with the final matched set.
+  // Agentic Deep Search: judge `numbers` against `query`, streaming progress;
+  // resolves with the final matched set.
   deepSearch: async (
-    query: string, prs: number[], onProgress: (p: DeepProgress) => void,
+    kind: DeepKind, query: string, numbers: number[], onProgress: (p: DeepProgress) => void,
   ): Promise<DeepResult> => {
     let result: DeepResult = { matches: [], total: 0, capped: false, judged: 0, from_cache: 0 };
-    await postSse("/api/prs/deep-search", { query, prs }, (ev, data) => {
+    await postSse(`/api/${kind}/deep-search`, { query, [kind]: numbers }, (ev, data) => {
       if (ev === "progress") onProgress(JSON.parse(data) as DeepProgress);
       else if (ev === "result") result = JSON.parse(data) as DeepResult;
     });

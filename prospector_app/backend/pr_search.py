@@ -8,16 +8,12 @@ are impossible.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 
 from pipeline import review_policy
 from pipeline import reviewers
-from pipeline import settings
 from prospector_app.backend import claude_backend
-from prospector_app.backend import safety_guard
-from prospector_app.backend import subproc
 
 # Fields the query vocabulary carries only when Greptile is an active reviewer —
 # dropped from both the model prompt and coerce otherwise.
@@ -41,7 +37,7 @@ _INTS = {"cluster", "max_files", "max_total_lines", "max_score", "risk_tier"}
 _OPS = {"<", "<=", "==", ">=", ">"}
 
 
-def _num_cmp(v) -> dict | None:
+def num_cmp(v: object) -> dict | None:
     if not isinstance(v, dict) or v.get("op") not in _OPS:
         return None
     val = v.get("value")
@@ -73,7 +69,7 @@ def coerce(raw) -> dict:
             if isinstance(v, bool):
                 out[k] = v
         elif k in _NUMERIC:
-            c = _num_cmp(v)
+            c = num_cmp(v)
             if c:
                 out[k] = c
         elif k in _INTS:
@@ -161,15 +157,4 @@ Omit any key you're unsure about. Reviewer query: {query}"""
 async def search_to_spec(query: str) -> dict:
     """Run the one-shot agent and return a validated spec (possibly {})."""
     prompt = _PROMPT.replace("__REVIEW_FIELDS__", _review_field_docs()).format(query=query)
-    cmd = [claude_backend.CLAUDE_BIN, "-p", prompt,
-           *claude_backend.classifier_flags(), "--output-format", "json"]
-    proc = await subproc.spawn(
-        cmd, cwd=settings.REPO_ROOT, stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True, env=safety_guard.operator_env())
-    out, _ = await proc.communicate()
-    try:
-        envelope = json.loads(out.decode("utf-8", "replace"))
-        text = envelope.get("result", "") if isinstance(envelope, dict) else ""
-    except json.JSONDecodeError:
-        text = out.decode("utf-8", "replace")
-    return coerce(extract_spec(text))
+    return coerce(extract_spec(await claude_backend.classify(prompt)))

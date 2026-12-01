@@ -23,6 +23,7 @@ from collections.abc import AsyncIterator
 
 from pipeline import settings
 from prospector_app.backend import agent_backend
+from prospector_app.backend import safety_guard
 from prospector_app.backend import subproc
 
 CLAUDE_BIN = shutil.which("claude") or "claude"
@@ -118,6 +119,21 @@ def classifier_flags() -> list[str]:
         "--no-session-persistence",
         "--system-prompt", CLASSIFIER_SYSTEM_PROMPT,
     ]
+
+
+async def classify(prompt: str) -> str:
+    """One tool-free classifier turn: `prompt` in, the model's answer text out."""
+    proc = await subproc.spawn(
+        [CLAUDE_BIN, "-p", prompt, *classifier_flags(), "--output-format", "json"],
+        cwd=settings.REPO_ROOT, stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=True, env=safety_guard.operator_env())
+    out, _ = await proc.communicate()
+    text = out.decode("utf-8", "replace")
+    try:
+        envelope = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    return envelope.get("result", "") if isinstance(envelope, dict) else ""
 
 
 class ClaudeTurn(agent_backend.ProcessTurn):

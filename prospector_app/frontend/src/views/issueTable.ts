@@ -19,6 +19,7 @@ export type IssueTablePage = {
   cameBack: boolean;
   page: number;
   filterSpec: IssueFilterSpec;
+  numbers?: number[];  // a Deep Search overlay
 };
 
 /** The page the Issues view opens on when its URL names no filter. */
@@ -41,6 +42,7 @@ export function issueTableRead(p: IssueTablePage): Read<IssueQueryResult> {
     fix_status: fixStatusParam(p.fix),
     maintainer: p.maintainer || undefined,
     author_return: p.cameBack || undefined,
+    numbers: p.numbers,
     collapse_dups: true,
     offset: (p.page - 1) * ISSUE_PAGE_SIZE,
     limit: ISSUE_PAGE_SIZE,

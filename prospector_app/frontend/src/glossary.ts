@@ -130,7 +130,7 @@ export const TERMS: Record<string, GlossaryEntry> = {
   "filter.artifact_dominated": { title: "Mostly generated", meaning: "PRs that look big but are mostly auto-generated files, not real code." },
   "filter.files": { title: "Files", meaning: "Filter by how many files a PR changes." },
   "filter.paths": { title: "Path contains", meaning: "Show PRs that change a file whose path contains this text, e.g. “billing”." },
-  "deep-search": { title: "Deep Search", meaning: "An AI reads each PR in the list and checks it against your question. Slower and costs more, so filter first.", note: "It reads each PR's summary, not the full code." },
+  "deep-search": { title: "Deep Search", meaning: "An AI reads each PR or issue in the list and checks it against your question. Slower and costs more, so filter first.", note: "It reads each one's summary, not the full code." },
 
   // lane filter templates
   "lane.easy": { title: "Easy Lane", meaning: "Small, low-risk PRs that passed every check — the quickest approvals." },

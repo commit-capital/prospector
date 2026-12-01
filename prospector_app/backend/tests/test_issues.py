@@ -129,6 +129,14 @@ def test_query_issues_collapse_dups_folds_members(tmp_path, monkeypatch):
 
 
 
+def test_query_issues_numbers_overlay_and_match_ids(tmp_path, monkeypatch):
+    _seed(tmp_path, monkeypatch)
+    # Folded members follow their canonical, so deep search judges them too.
+    assert issues.query_issues(collapse_dups=True)["match_ids"] == [10, 11]
+    out = issues.query_issues(numbers=[11], collapse_dups=True)
+    assert [r["number"] for r in out["items"]] == [11] and out["match_ids"] == [11]
+
+
 def test_query_issues_serves_rows_while_pr_snapshot_loads(tmp_path, monkeypatch):
     """While the PR snapshot cold-loads, the query answers immediately with
     unhydrated linked-PR chips and no author stats (both come from that
