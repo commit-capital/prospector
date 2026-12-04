@@ -25,10 +25,10 @@ if TYPE_CHECKING:
 # `threat` is sha-bound for its currency alone: the gates read a malicious
 # verdict at any head, so a flag stays sticky however far the head moves.
 SHA_BOUND = ("signals", "reviews", "drift", "summary", "cluster", "analysis", "security",
-             "greptile_review", "verify", "threat")
+             "greptile_review", "verify", "threat", "product_fit")
 
 # The sha-bound facts judged from the diff alone.
-CARRIED = ("summary", "cluster", "analysis", "security", "verify")
+CARRIED = ("summary", "cluster", "analysis", "security", "verify", "product_fit")
 
 # The stale shape a re-run alone cannot fix: the fact is about the head we
 # ingested, and the PR has moved past it upstream. Re-ingest first, then re-run.

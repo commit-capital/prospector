@@ -253,7 +253,7 @@ def test_a_commit_that_raises_is_charged_to_the_budget(tmp_path, monkeypatch):
         raise ValueError("bad pr number")
     monkeypatch.setattr(ad, "commit_analysis", boom)
     monkeypatch.setattr(analyze_clusters, "_post_steps",
-                        lambda store: (_ for _ in ()).throw(RuntimeError("wrap-up broke")))
+                        lambda store, conc: (_ for _ in ()).throw(RuntimeError("wrap-up broke")))
     with pytest.raises(RuntimeError):
         analyze_clusters.main(["--store", str(tmp_path)])
     [run] = [r for r in Store(tmp_path).runs() if r.phase == "analyze:commit"]

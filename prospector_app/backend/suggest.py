@@ -95,7 +95,8 @@ def _bot_comment(s: dict) -> str | None:
         return decisions.default_comment(models.CloseAction(
             action=acc.action, canonical=acc.canonical,
             upstream_pr=acc.upstream_pr, upstream_commit=acc.upstream_commit,
-            upstream_date=acc.upstream_date, merge_prs=acc.merge_prs))
+            upstream_date=acc.upstream_date, merge_prs=acc.merge_prs,
+            scope_rule=acc.scope_rule))
     return None                               # merge posts no comment
 
 
@@ -256,7 +257,8 @@ def _suggest_inner(rec: Pr, disposition: str | None = None,
     if d == "close-wontfix":
         return {"action": "CLOSE_WONTFIX", "label": "Close — won't fix", "tone": "muted",
                 "rationale": rec.rationale or "The change itself is the wrong approach.",
-                "accept": models.CloseAccept(action="CLOSE_WONTFIX", tags=["wontfix", "agent-suggested"])}
+                "accept": models.CloseAccept(action="CLOSE_WONTFIX", scope_rule=rec.scope_rule,
+                                             tags=["wontfix", "agent-suggested"])}
 
     if d == "close-oversized":
         return {"action": "CLOSE_OVERSIZED", "label": "Close — too big (break up)", "tone": "muted",

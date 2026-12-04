@@ -28,6 +28,7 @@ from pipeline import agent_wave
 from pipeline import analyze_driver
 from pipeline import display_pass
 from pipeline import headless_agent
+from pipeline import product_fit
 from pipeline import progress
 from pipeline import redundancy
 from pipeline.store import Store
@@ -66,7 +67,10 @@ class AnalyzeRun:
     stop: agent_wave.Stop | None
 
 
-def _post_steps(store: Store) -> tuple[int, int]:
+def _post_steps(store: Store, concurrency: int) -> tuple[int, int]:
+    _say("  screening standalone PRs for product fit…")
+    screened, _ = product_fit.run(store, concurrency=concurrency, say=_say)
+    _say(f"  {screened} product-fit verdict(s) recorded.")
     _say("  dispositioning standalone PRs…")
     orphans = analyze_driver.disposition_orphans(store)
     _say("  refreshing salvage-fix action items…")
@@ -89,7 +93,7 @@ def run(store: Store, *, limit: int, concurrency: int,
          f"up to {conc} at a time.")
     if not todo:
         _say("✓ nothing pending — analysis is current.")
-        _post_steps(store)
+        _post_steps(store, conc)
         return AnalyzeRun(0, 0, 0, 0, None)
 
     # One store read + shared redundancy-tree cache up front; workers see only
@@ -154,7 +158,7 @@ def run(store: Store, *, limit: int, concurrency: int,
     orphans = salvage = 0
     try:
         _say("④ Wrapping up — each step reads every PR from the store:")
-        orphans, salvage = _post_steps(store)
+        orphans, salvage = _post_steps(store, conc)
         display_pass.refresh(store, analyzed, trigger="analyze")
         _say("  counting the clusters still pending (reads the clusters too)…")
         remaining = len(analyze_driver.pending(store))

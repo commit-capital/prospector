@@ -158,7 +158,11 @@ _JSON = JSON().with_variant(JSONB, "postgresql")
 #      which re-judges split-only asks, and `fix_followup` carries `subissues`;
 #      an older worker reads a bar-2 `go` as stale and asks the author to split
 #      the report again.
-STORE_SCHEMA_VERSION = 50
+# 51 — PRs carry `product_fit` (whether a standalone PR belongs in core, per
+#      the profile's scope rules) and an analysis may carry `scope_rule`; an
+#      older orphan pass re-dispositions a screened PR as merge, and an older
+#      reconcile drops the rule its close comment cites.
+STORE_SCHEMA_VERSION = 51
 
 # saved_at is a microsecond-resolution ISO timestamp stamped on every save — when
 # the store row was last written (distinct from `updated_at`, which mirrors the

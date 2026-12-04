@@ -324,6 +324,10 @@ class Pr:
         return self._analysis().get("upstream_pr")
 
     @property
+    def scope_rule(self) -> str | None:
+        return self._analysis().get("scope_rule")
+
+    @property
     def upstream_commit(self) -> str | None:
         return self._analysis().get("upstream_commit")
 
@@ -422,10 +426,12 @@ class Pr:
                  upstream_commit: str | None = None, upstream_date: str | None = None,
                  head_sha: str | None = None, from_cluster: int | None = None,
                  concerns: list[dict] | None = None,
-                 sanity_trips: list[str] | None = None) -> None:
+                 sanity_trips: list[str] | None = None,
+                 scope_rule: str | None = None) -> None:
         """Set this PR's analysis disposition — ANALYZE's verdict, stored
-        verbatim, with a close-dup's coverage map (`concerns`) and computed
-        `sanity_trips` beside it. The route current facts force on a merge
+        verbatim, with a close-dup's coverage map (`concerns`), computed
+        `sanity_trips`, and an out-of-scope close's `scope_rule` (a
+        product_scope rule id) beside it. The route current facts force on a merge
         pick (gates.merge_demotion) or a close-dup pick (gates.dup_demotion)
         is derived at read time by the disposition/rationale/asks properties,
         never stored."""
@@ -447,6 +453,8 @@ class Pr:
             section["concerns"] = concerns
         if sanity_trips:
             section["sanity_trips"] = sanity_trips
+        if scope_rule:
+            section["scope_rule"] = scope_rule
         _stamp(self.rec, "analysis", section, head_sha)
         self._persist()
 
@@ -672,6 +680,16 @@ class Pr:
         """Set the diff summary, stamped against the head it was computed on
         (head_sha) so a moved head correctly stales it."""
         _stamp(self.rec, "summary", payload, head_sha)
+        self._persist()
+
+    def record_product_fit(self, verdict: str, reason: str, *, rules: str,
+                           rule: str | None = None, head_sha: str | None = None) -> None:
+        """Record the product-fit screen's verdict, stamped against the head it
+        judged and the `rules` fingerprint (product_fit.fingerprint) it judged by."""
+        section: dict = {"verdict": verdict, "reason": reason, "rules": rules}
+        if rule:
+            section["rule"] = rule
+        _stamp(self.rec, "product_fit", section, head_sha)
         self._persist()
 
     def set_greptile_review(self, payload: dict, *, head_sha: str | None = None) -> None:

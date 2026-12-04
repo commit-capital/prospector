@@ -105,9 +105,11 @@ export function PRActionBar({ pr, runState, onActed, summary }:
     let p: Promise<string>;
     if (action === "MERGE") p = Promise.resolve("");
     else if (action === "REQUEST_CHANGES") p = api.suggestForAction(pr.number, "request-changes").then((s) => s.bot_comment ?? "");
-    // close-oversized renders through the suggestion endpoint so it can pull this
-    // PR's cluster's merge PRs into the comment (#183).
+    // close-oversized and close-wontfix render through the suggestion endpoint so
+    // they can pull this PR's cluster's merge PRs (#183) or the scope rule it
+    // breaks into the comment.
     else if (action === "CLOSE_OVERSIZED") p = api.suggestForAction(pr.number, "close-oversized").then((s) => s.bot_comment ?? "");
+    else if (action === "CLOSE_WONTFIX") p = api.suggestForAction(pr.number, "close-wontfix").then((s) => s.bot_comment ?? "");
     else if (isClose(action)) p = api.defaultComment(action, action === "CLOSE_DUP" && canonical ? Number(canonical) : undefined).then((d) => d.comment);
     else p = Promise.resolve(seedFromSuggestion); // comment / approve
     p.then((c) => { if (live) setDefComment(c || ""); }).catch(() => {});

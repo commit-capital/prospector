@@ -25,6 +25,7 @@ from pipeline import diff_cache
 from pipeline import freshness
 from pipeline import gates
 from pipeline import headless_agent
+from pipeline import product_fit
 from pipeline import profile
 from pipeline import redundancy
 from pipeline import review_policy
@@ -121,46 +122,54 @@ def disposition_orphans(store: Store) -> int:
 
       malicious threat       → needs-human   (sticky hard block)
       drift = already-fixed  → close-fixed   (no upstream cite; app flags it)
+      product fit            → close-wontfix (out of scope, citing the rule) or
+                               needs-human (a product call) — product_fit.route
       otherwise              → merge         (the quality gates decide readiness:
                                               a gate gap derives request-changes
                                               with asks at read time)
 
-    Idempotent: a PR already carrying a current analysis is skipped, so re-running
-    touches nothing; a moved head staleness-invalidates the analysis and the next
-    run re-dispositions it. Clustered PRs (they get the agentic analysis) and PRs
+    Idempotent: a PR already carrying a current analysis is skipped unless a
+    current product-fit verdict routes it elsewhere, so re-running touches
+    nothing; a moved head staleness-invalidates the analysis and the next run
+    re-dispositions it. Clustered PRs (they get the agentic analysis) and PRs
     no pass has confirmed standalone (stale/absent cluster stamp) are left alone."""
     changed = 0
+    scope = profile.active().product_scope
     for n, rec in sorted(store.all_prs().items()):
         if rec.state != "open":
             continue
         cl = rec.section("cluster") or {}
         if cl.get("ids") or not is_current(rec, "cluster"):
             continue                      # clustered, or not a confirmed singleton
-        stored = (rec.section("analysis") or {}).get("disposition")
-        if is_current(rec, "analysis") and stored != "close-dup":
-            continue                      # already dispositioned at this head
-        # A stored close-dup on a confirmed standalone is self-contradictory
-        # whatever route it derives as: the canonical relationship only holds
-        # within a cluster, so fall through and re-disposition.
         if gates.bump_exempt(rec):
             continue
-
+        fit = product_fit.route(rec, scope)
+        scope_rule = None
         if rec.threat_verdict == "malicious":
-            section = {"disposition": "needs-human",
-                       "rationale": "Standalone PR flagged malicious by the threat scan — "
-                                    "a human must decide."}
+            disposition, rationale = ("needs-human",
+                                      "Standalone PR flagged malicious by the threat scan — "
+                                      "a human must decide.")
         elif rec.drift_state == "already-fixed":
-            section = {"disposition": "close-fixed",
-                       "rationale": f"Standalone PR whose changes already appear on "
-                                    f"{settings.default_branch()} (drift: already-fixed)."}
+            disposition, rationale = ("close-fixed",
+                                      f"Standalone PR whose changes already appear on "
+                                      f"{settings.default_branch()} (drift: already-fixed).")
+        elif fit is not None:
+            disposition, rationale, scope_rule = fit
         elif rec.draft:
             continue          # surface-only: a draft singleton gets no merge/request-changes recommendation
         else:
-            section = {"disposition": "merge",
-                       "rationale": "Standalone PR — no duplicate or competing PRs; "
-                                    f"its own quality gates ({merge_bar_sentence()}) "
-                                    "decide readiness."}
-        store.edit_pr(n).route_to(section["disposition"], section["rationale"])
+            disposition, rationale = ("merge",
+                                      "Standalone PR — no duplicate or competing PRs; "
+                                      f"its own quality gates ({merge_bar_sentence()}) "
+                                      "decide readiness.")
+        stored = (rec.section("analysis") or {}).get("disposition")
+        # A stored close-dup on a confirmed standalone is self-contradictory
+        # whatever route it derives as: the canonical relationship only holds
+        # within a cluster, so it is always re-dispositioned.
+        if (is_current(rec, "analysis") and stored != "close-dup"
+                and (product_fit.current(rec, scope) is None or stored == disposition)):
+            continue                      # already dispositioned at this head
+        store.edit_pr(n).route_to(disposition, rationale, scope_rule=scope_rule)
         changed += 1
     return changed
 
@@ -283,10 +292,10 @@ Decide per PR (every member MUST get exactly one):
 - "request-changes": right direction, needs author fixes first — give SPECIFIC asks.
 - "close-dup": duplicate/subset of a kept member — set canonical.
 - "close-fixed": the defect the PR fixes no longer exists on __BRANCH__. A member whose `already_on_master` count marks every hunk redundant is a strong close-fixed candidate, but that count only detects hunks that landed verbatim; most fixes land through a different mechanism (a guard moved to another call site, a policy that makes the PR's branch unreachable, a rewrite of the function), so judge the defect, not the text. You MUST cite the evidence: set upstream_pr to the specific upstream PR that landed the fix (and upstream_date if known) — use read-only `gh` against __REPO__ to find it (e.g. `gh pr list --search`, or `__GH_READ__ commits <path>` for the newest commits touching a file, each squash-merge subject carrying its PR number, and `__GH_READ__ commit <sha>` for one commit's patch). Everything reaches __BRANCH__ through a squash-merged PR, so there is always a PR to cite; cite that, not a raw commit hash (a squash-merge collapses the branch commits, so a branch hash may not exist on __BRANCH__). If you genuinely cannot pin a specific upstream PR, do NOT use close-fixed — fall back to "needs-human" (so a person verifies) rather than closing on an uncited claim. A close-fixed with no upstream_pr is treated as not-yet-verified.
-- "close-wontfix": the change itself is wrong — its approach breaks an intended contract or design on __BRANCH__, and no revision that keeps the PR's purpose would be acceptable. Use it when fixing the PR would mean changing what it is for. Verify the contract with read-only source or `gh` reads and name the contract, the function, and the guard it breaks in the rationale; if you cannot, use "needs-human".
+- "close-wontfix": the change itself is wrong — its approach breaks an intended contract or design on __BRANCH__, and no revision that keeps the PR's purpose would be acceptable. Use it when fixing the PR would mean changing what it is for. Verify the contract with read-only source or `gh` reads and name the contract, the function, and the guard it breaks in the rationale; if you cannot, use "needs-human".__WONTFIX_SCOPE__
 - "close-stale": abandoned/obsolete, no salvageable value.
 - "needs-human": product decision or judgment we can't make here — explain why.
-
+__SCOPE_SECTION__
 ## Close safeguards
 
 Close dispositions apply to the whole PR. Before `close-dup` or `close-fixed`, account for every substantive primary and secondary change; if the canonical or upstream fix covers only one concern, keep the PR open (usually `request-changes` to split it) or use `needs-human`.
@@ -326,11 +335,34 @@ Risk multipliers — check each one for every member you keep open (merge or req
 
 Prefer the tested, narrowest correct implementation with the stronger configured review signal. Use `trusted` only as a tiebreaker after correctness, tests, and review quality. Then prefer clean mergeability and recent maintenance. Pick one winner among competing implementations and close the rest as duplicates; state close tie-breakers. Before crediting a superset, use `already_on_master` and read-only source checks to confirm its extra work has not landed already. Unconfirmed extra work is not an advantage. Copy each member's head_sha from the bundle into the output.""".replace("__REPO__", settings.repo()).replace("__MERGE_BAR__", merge_bar_sentence()).replace("__GH_READ__", headless_agent.GH_READ)
 
+SCOPE_SECTION = """
+## Product scope
+
+The maintainers decided what belongs in core:
+
+__SCOPE__
+
+A member a rule covers is "close-wontfix" with `scope_rule` set to the rule's id, and its rationale names what the PR adds and why the rule covers it, in words fit to show the author. Judge scope only by these rules: an ordinary fix or an improvement to an existing feature is in scope. When a rule decides a member, decide; keep "needs-human" for product calls no rule covers.
+"""
+
+
+def with_scope(prompt: str) -> str:
+    """`prompt` with the profile's product-scope rules filled in, or with their
+    placeholders dropped when the profile has none."""
+    scope = profile.active().product_scope
+    if not scope.rules:
+        return prompt.replace("__WONTFIX_SCOPE__", "").replace("__SCOPE_SECTION__", "")
+    return (prompt.replace("__WONTFIX_SCOPE__",
+                           " A member a product-scope rule below covers is also close-wontfix.")
+            .replace("__SCOPE_SECTION__", SCOPE_SECTION.replace(
+                "__SCOPE__", product_fit.scope_brief(scope))))
+
+
 ANALYZE_FENCED_TAIL = """
 
 # Output
 
-Return ONLY a JSON object (no prose). For a cluster that fixes more than one defect: cluster_id (integer), rationale (string), split (array of {root_problem, prs[]}). Otherwise exactly: cluster_id (integer), outcome (string), rationale (string), prs (array of {pr, head_sha, disposition, rationale, and for close-dup: canonical + concerns[] ({label, paths[], coverage: landed|pr|unique, landed_sha?, covered_by?, evidence}); for close-fixed: upstream_pr/upstream_date; for request-changes: asks[]}). Output it as a ```json fenced block."""
+Return ONLY a JSON object (no prose). For a cluster that fixes more than one defect: cluster_id (integer), rationale (string), split (array of {root_problem, prs[]}). Otherwise exactly: cluster_id (integer), outcome (string), rationale (string), prs (array of {pr, head_sha, disposition, rationale, and for close-dup: canonical + concerns[] ({label, paths[], coverage: landed|pr|unique, landed_sha?, covered_by?, evidence}); for close-fixed: upstream_pr/upstream_date; for an out-of-scope close-wontfix: scope_rule; for request-changes: asks[]}). Output it as a ```json fenced block."""
 
 
 def run_analyze_agent(bundle: dict, on_event=None) -> str:
@@ -340,7 +372,7 @@ def run_analyze_agent(bundle: dict, on_event=None) -> str:
     members, diffs = headless_agent.with_resolved_diffs(bundle.get("members") or [])
 
     def prompt(bundle_path: str) -> str:
-        return (ANALYZE_PROMPT.replace("__BUNDLE_PATH__", bundle_path)
+        return (with_scope(ANALYZE_PROMPT).replace("__BUNDLE_PATH__", bundle_path)
                 .replace("__BRANCH__", settings.default_branch()) + ANALYZE_FENCED_TAIL)
 
     cid = (bundle.get("cluster") or {}).get("id")
@@ -396,7 +428,8 @@ def reconcile_pr(store: Store, n: int) -> None:
         head_sha=pr.head_sha,
         from_cluster=winner["cluster_id"],
         concerns=winner.get("concerns"),
-        sanity_trips=winner.get("sanity_trips"))
+        sanity_trips=winner.get("sanity_trips"),
+        scope_rule=winner.get("scope_rule"))
 
 
 def commit_analysis(store: Store, payload: dict) -> list[str]:
@@ -431,6 +464,7 @@ def commit_analysis(store: Store, payload: dict) -> list[str]:
     # abandoned duplicate pair can be "close X as dup of Y, close Y as stale".
     canonical_targets = {n for n, r in rows.items() if r.get("disposition") != "close-dup"}
     trusted = set(profile.active().trusted_authors)
+    scope_rules = {s.id for s in profile.active().product_scope.rules}
     for n, r in sorted(rows.items()):
         d = r.get("disposition")
         if d not in DISPOSITIONS:
@@ -453,6 +487,10 @@ def commit_analysis(store: Store, payload: dict) -> list[str]:
             # A dup close is a per-change claim: the row must map every
             # substantive change to where it is covered.
             errs.extend(f"pr {n}: {e}" for e in gates.concern_errors(r.get("concerns")))
+        rule = r.get("scope_rule")
+        if rule is not None and (d != "close-wontfix" or rule not in scope_rules):
+            errs.append(f"pr {n}: scope_rule {rule!r} must name a product-scope rule "
+                        f"on a close-wontfix")
         if d == "request-changes" and not [a for a in r.get("asks") or [] if a]:
             errs.append(f"pr {n}: request-changes needs non-empty asks")
     if outcome == "merge-ready" and not any(r.get("disposition") == "merge" for r in rows.values()):

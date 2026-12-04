@@ -7,6 +7,7 @@ text.
 """
 from __future__ import annotations
 
+from pipeline import profile
 from pipeline import settings
 from prospector_app.backend import models
 
@@ -65,6 +66,11 @@ def default_comment(a: models.CloseAction) -> str:
         return ("Thanks for the contribution! This PR has been inactive for a while and has drifted from the "
                 "current codebase. Closing during triage to keep the queue manageable — please reopen or resubmit "
                 "if it's still relevant.")
+    rule = next((r for r in profile.active().product_scope.rules if r.id == a.scope_rule), None)
+    if act == "CLOSE_WONTFIX" and rule is not None:
+        return ("Thanks for the contribution! The maintainers keep the core project focused, and "
+                f"this change falls outside it. {rule.redirect} Closing during triage — the work "
+                "is welcome in that form.")
     if act == "CLOSE_WONTFIX":
         return ("Thanks for the contribution! After review, we've decided not to take this change: its "
                 "approach conflicts with how this part of the codebase is meant to work, so it isn't something "
