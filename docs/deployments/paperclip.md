@@ -36,3 +36,36 @@ deployment — read it before doing anything that writes upstream. In short:
 reads run as the operator's local `gh` login; writes go through the app
 executor only, as `commitperclip`, gated per-PR by `pipeline/gates.py`, and
 logged. Never hand-run `gh pr merge/close/comment` against `paperclipai/*`.
+
+## Product scope
+
+Paperclip keeps a thin core with rich edges, and maintainers have closed
+vendor connections, niche adapters and skill packs on that ground. The
+`product_scope` section of `profile.json` writes that policy down so ANALYZE and
+the standalone product-fit screen close such PRs as `close-wontfix`:
+
+```json
+"product_scope": {
+  "core": "Paperclip keeps a thin core with rich edges. Core holds the control plane every deployment needs. Vendors, niche tools, content packs and one deployment's needs ship as plugins, custom MCP connections or templates.",
+  "rules": [
+    {"id": "i18n-runtime",
+     "close_when": "the PR adds its own translation runtime, locale detection or language switcher beside master's keyed i18next setup, or lands a translation as a dump of tens of thousands of lines. Catalog-only translations on the existing keys are in scope.",
+     "redirect": "Translations are welcome as catalog-only additions on the existing i18next keys (#16921 and #16902 set up the switcher and extraction)."},
+    {"id": "trust-boundary",
+     "close_when": "the PR loosens a security or trust boundary for every deployment to suit one: an off switch or fail-open path for a guard, an allowlist or auth bypass, or one deployment's identities hard-coded. An operator-only, off-by-default setting that keeps the protection on is in scope.",
+     "redirect": "Please open an issue describing your deployment's case, so we can find a scoped option that keeps the protection on."},
+    {"id": "vendor-integration",
+     "close_when": "the PR adds a vendor's or niche service's own entry to a built-in catalog: an app, MCP or skill catalog card, a model-provider or routing kind, a secret provider or a sandbox provider, above all when the vendor submits it. Widely used platforms (major clouds and model providers, LiteLLM, Home Assistant) are product calls, not this rule.",
+     "redirect": "Vendors and niche services ship as a custom MCP connection or an external plugin, which work without any change to core."},
+    {"id": "niche-adapter",
+     "close_when": "the PR adds a built-in agent adapter for a niche coding CLI or a single self-hosted project.",
+     "redirect": "New agent CLIs ship as external adapter plugins, as the adapter docs describe."},
+    {"id": "bundled-content",
+     "close_when": "the PR bundles third-party content or a product-specific plugin into the repository: an imported skill library, a team or org template pack, an example plugin, or a plugin for one product.",
+     "redirect": "Publish it as an external plugin or a companies.sh template; that is how Paperclip grows at the edges."},
+    {"id": "pet-feature",
+     "close_when": "the PR packages one user's own setup or workflow as product, bundles unrelated features together, or makes a roadmap-sized change (a new product model, authorization model or subsystem, or tens of thousands of lines) without maintainer coordination.",
+     "redirect": "For a change this size, please start with an issue or a #dev discussion so it can be planned with the maintainers."}
+  ]
+}
+```

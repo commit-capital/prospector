@@ -41,6 +41,8 @@ DISPOSITIONS = {"merge", "request-changes", "close-dup", "close-fixed", "close-w
                 "needs-human"}
 OUTCOMES = {"merge-ready", "awaiting-authors", "needs-first-party-work", "close-out", "blocked-on-decision"}
 SECURITY_VERDICTS = {"GREEN", "YELLOW", "RED"}
+# out-of-scope: a scope rule closes it; product-call: a maintainer decides.
+FIT_VERDICTS = {"fits", "out-of-scope", "product-call"}
 DRIFT_STATES = {"applicable", "already-fixed", "conflicts"}
 PR_STATES = {"open", "closed", "merged"}
 THREAT_VERDICTS = {"malicious", "suspicious", "clear"}
@@ -109,7 +111,7 @@ FIX_REQUEST_SOURCES = {"operator", "auto", "objection"}
 PR_SECTIONS = ("meta", "signals", "reviews", "drift", "summary", "cluster", "analysis",
                "security", "issues", "threat", "greptile_review", "verify", "verify_request",
                "fix_request", "security_run", "design_run", "display", "responses",
-               "response_ack", "author_return", "backing", "patch", "rebase_ask")
+               "response_ack", "author_return", "backing", "patch", "rebase_ask", "product_fit")
 
 
 def run_claim_held_elsewhere(run: dict | None, *, host: str,
@@ -199,6 +201,8 @@ def validate_pr(rec: dict) -> None:
             errs = gates.concern_errors(a["concerns"])
             if errs:
                 raise ValidationError(f"analysis.{errs[0]}")
+        if a.get("scope_rule") is not None and not isinstance(a["scope_rule"], str):
+            raise ValidationError("analysis.scope_rule: must be a string")
         trips = a.get("sanity_trips")
         if trips is not None and (not isinstance(trips, list)
                                   or not all(isinstance(t, str) for t in trips)):
@@ -212,6 +216,10 @@ def validate_pr(rec: dict) -> None:
             raise ValidationError("cluster.ids: must be a list of ints")
     if a and a.get("from_cluster") is not None and not isinstance(a.get("from_cluster"), int):
         raise ValidationError("analysis.from_cluster: must be int")
+    fit = rec.get("product_fit")
+    if fit and fit.get("verdict") not in FIT_VERDICTS:
+        raise ValidationError(
+            f"product_fit.verdict: {fit.get('verdict')!r} not in {sorted(FIT_VERDICTS)}")
     s = rec.get("security")
     if s and s.get("verdict") not in SECURITY_VERDICTS:
         raise ValidationError(f"security.verdict: {s.get('verdict')!r} not in {sorted(SECURITY_VERDICTS)}")

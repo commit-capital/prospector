@@ -63,5 +63,13 @@
   },
   "authoring": {
     "contributor_docs": ["AGENTS.md", "CONTRIBUTING.md", "docs/STYLE.md"]
+  },
+  "product_scope": {
+    "core": "Core holds what every deployment needs; integrations ship as plugins.",
+    "rules": [
+      {"id": "vendor-integration",
+       "close_when": "the PR adds one vendor's service as a built-in integration.",
+       "redirect": "Publish it as an external plugin."}
+    ]
   }
 }

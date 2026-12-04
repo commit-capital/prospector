@@ -30,10 +30,18 @@ ranking knows only the shared supply-chain surface, no path is
 CODEOWNERS-gated, no author is trusted, dependency/test/artifact conventions
 fall back to cross-ecosystem defaults, the review harness enforces no
 PR-template sections, and the issue-fix lane's full-suite check is skipped
-until `verify.suite` is configured. The `dependency_manifests` list also drives the
+until `verify.suite` is configured, and no PR is judged for product fit until
+`product_scope` names rules. The `dependency_manifests` list also drives the
 VERIFY sandbox's dependency-refusal gate — narrowing it below the generic
 default weakens that protection. The real profile lives beside `.env` as the
 gitignored `profile.json` at the repo root.
+
+`product_scope` states what belongs in the repository's core: a `core`
+sentence and `rules`, each an `id`, the PRs it closes (`close_when`), and where
+that work belongs instead (`redirect`). ANALYZE closes a clustered PR a rule
+covers as `close-wontfix`, and `pipeline/product_fit.py` screens standalone
+PRs against the same rules. The close comment quotes the rule's `redirect`.
+Editing the rules re-screens the standalone PRs, a batch of them each analyze run; a PR closed by a rule that no longer exists goes back to its ordinary route.
 
 Every worker queue — security review, verification, autofix, and the issue-fix
 lane — takes a maintainer's PR or issue ahead of all other work. A maintainer is

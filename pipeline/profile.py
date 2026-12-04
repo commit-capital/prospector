@@ -98,6 +98,25 @@ class AuthoringPolicy:
     contributor_docs: tuple[str, ...] = DEFAULT_CONTRIBUTOR_DOCS
 
 
+# What belongs in the repository's core, as the maintainers decided it. A PR a
+# rule covers is out of scope: ANALYZE and the standalone product-fit screen
+# (pipeline/product_fit.py) close it as close-wontfix, citing the rule, and the
+# close comment points the author at the rule's `redirect`. No rules means no
+# product-fit judgment: the screen is off and close-wontfix keeps its contract
+# meaning alone.
+@dataclass(frozen=True)
+class ScopeRule:
+    id: str
+    close_when: str
+    redirect: str
+
+
+@dataclass(frozen=True)
+class ProductScope:
+    core: str = ""
+    rules: tuple[ScopeRule, ...] = ()
+
+
 # The issue-fix lane's full-suite repository contract: the stabilized-wrapper
 # script the plan derives from, the vitest project its serialized/general-server
 # suites run under, an optional preflight npm script, and the names of the
@@ -227,6 +246,7 @@ class RepoProfile:
     verify: VerifyPolicy = VerifyPolicy()
     autofix: AutofixPolicy = AutofixPolicy()
     authoring: AuthoringPolicy = AuthoringPolicy()
+    product_scope: ProductScope = ProductScope()
 
     def subsystem_names(self) -> list[str]:
         """Accepted subsystem values, ending with the catch-all "other"."""
@@ -344,6 +364,34 @@ def _parse_authoring(raw: object, source: str) -> AuthoringPolicy:
         if doc.startswith("/") or "\\" in doc or ".." in doc.split("/"):
             raise _fail(source, where, f"{doc!r} must be a repo-relative path inside the repository")
     return AuthoringPolicy(contributor_docs=docs)
+
+
+def _parse_product_scope(raw: object, source: str) -> ProductScope:
+    section = _require_object(raw, source, "product_scope", {"core", "rules"})
+    core = section.get("core", "")
+    if not isinstance(core, str):
+        raise _fail(source, "product_scope.core", "must be a string")
+    rules_raw = section.get("rules", [])
+    if not isinstance(rules_raw, list):
+        raise _fail(source, "product_scope.rules", "must be a list")
+    rules: list[ScopeRule] = []
+    seen: set[str] = set()
+    for i, item in enumerate(rules_raw):
+        where = f"product_scope.rules[{i}]"
+        entry = _require_object(item, source, where, {"id", "close_when", "redirect"})
+        values = {k: entry.get(k) for k in ("id", "close_when", "redirect")}
+        for k, v in values.items():
+            if not isinstance(v, str) or not v.strip():
+                raise _fail(source, where, f"{k} must be a non-empty string")
+        rid = str(values["id"])
+        if not _NAME_RE.match(rid):
+            raise _fail(source, where, f"id {rid!r} must be a lowercase slug ([a-z0-9-])")
+        if rid in seen:
+            raise _fail(source, where, f"duplicate id {rid!r}")
+        seen.add(rid)
+        rules.append(ScopeRule(id=rid, close_when=str(values["close_when"]).strip(),
+                               redirect=str(values["redirect"]).strip()))
+    return ProductScope(core=core.strip(), rules=tuple(rules))
 
 
 def _parse_test_paths(raw: object, source: str) -> TestPaths:
@@ -492,7 +540,7 @@ _SECTIONS: tuple[str, ...] = (
     "subsystems", "risk_tiers", "codeowners", "trusted_authors",
     "feature_labels",
     "priority_authors", "automation_bots", "dependency_manifests", "test_paths", "artifact_rules",
-    "harness", "verify", "autofix", "authoring")
+    "harness", "verify", "autofix", "authoring", "product_scope")
 
 
 def parse_profile(payload: object, source: str) -> RepoProfile:
@@ -533,6 +581,8 @@ def parse_profile(payload: object, source: str) -> RepoProfile:
         if "autofix" in doc else AutofixPolicy(),
         authoring=_parse_authoring(doc["authoring"], source)
         if "authoring" in doc else AuthoringPolicy(),
+        product_scope=_parse_product_scope(doc["product_scope"], source)
+        if "product_scope" in doc else ProductScope(),
     )
 
 

@@ -157,7 +157,7 @@ def test_a_request_changes_comment_never_bounces_a_cleared_secret():
 def test_close_wontfix_suggestion_carries_the_analysis_rationale():
     from types import SimpleNamespace
     from prospector_app.backend import suggest
-    target = SimpleNamespace(number=5, rationale="breaks assertCheckoutOwner")
+    target = SimpleNamespace(number=5, rationale="breaks assertCheckoutOwner", scope_rule=None)
     s = suggest.suggest_for_record(target, "close-wontfix")
     assert s["action"] == "CLOSE_WONTFIX"
     assert s["rationale"] == "breaks assertCheckoutOwner"

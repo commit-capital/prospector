@@ -441,9 +441,10 @@ def _comment_then_close(n: int, *, base: dict, idempotency_key: str | None,
     return _log(log_verb, res, dry_run=False, stale_override=stale_override)
 
 
-def _backfill_dup_refs(n: int, action: models.CloseAction) -> models.CloseAction:
-    """Return `action` with its CLOSE_DUP canonical / CLOSE_FIXED upstream refs
-    backfilled from the PR's stored analysis when the caller didn't supply them.
+def _backfill_refs(n: int, action: models.CloseAction) -> models.CloseAction:
+    """Return `action` with its CLOSE_DUP canonical / CLOSE_FIXED upstream refs /
+    CLOSE_WONTFIX scope rule backfilled from the PR's stored analysis when the
+    caller didn't supply them.
 
     A close fired without explicit refs — e.g. a bulk close that carried no
     canonical — would otherwise fall back to the neutral "duplicate during triage"
@@ -451,7 +452,7 @@ def _backfill_dup_refs(n: int, action: models.CloseAction) -> models.CloseAction
     one (#195). An explicit ref always wins; nothing is invented when the store
     has none."""
     eff = _effective_action(action)
-    if eff not in ("CLOSE_DUP", "CLOSE_FIXED"):
+    if eff not in ("CLOSE_DUP", "CLOSE_FIXED", "CLOSE_WONTFIX"):
         return action
     rec = data.prs().get(int(n))
     if rec is None:
@@ -466,6 +467,8 @@ def _backfill_dup_refs(n: int, action: models.CloseAction) -> models.CloseAction
             updates["upstream_commit"] = rec.upstream_commit
         if not action.upstream_date and rec.upstream_date:
             updates["upstream_date"] = rec.upstream_date
+    if eff == "CLOSE_WONTFIX" and not action.scope_rule and rec.scope_rule:
+        updates["scope_rule"] = rec.scope_rule
     return action.model_copy(update=updates) if updates else action
 
 
@@ -478,7 +481,7 @@ def execute_pr(n: int, action: models.CloseAction, *, dry_run: bool) -> dict:
         reason = "merge runs through the gated merge_pr path, not the disposition executor" if eff == "MERGE" else "no upstream action"
         return {**base, "status": "skipped", "detail": reason}
 
-    comment = action.comment or decisions.default_comment(_backfill_dup_refs(n, action))
+    comment = action.comment or decisions.default_comment(_backfill_refs(n, action))
     plan = [f'comment: "{comment[:80]}…"', f"close #{n}"]
 
     # live pre-flight: don't act on a PR that's already merged/closed, and don't

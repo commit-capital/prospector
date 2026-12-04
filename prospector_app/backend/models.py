@@ -34,6 +34,7 @@ class CloseAction(BaseModel):
     upstream_date: str | None = None
     merge_prs: list[int] | None = None
     dup_reason: str | None = None
+    scope_rule: str | None = None
     comment: str | None = None
     reason: str | None = None
     tags: list[str] | None = None
@@ -60,6 +61,7 @@ class CloseAccept(BaseModel):
     upstream_commit: str | None = None
     upstream_date: str | None = None
     merge_prs: list[int] | None = None
+    scope_rule: str | None = None
     tags: list[str] = Field(default_factory=list)
 
 

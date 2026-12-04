@@ -28,6 +28,7 @@ from pipeline import agent_wave
 from pipeline import analyze_driver
 from pipeline import display_pass
 from pipeline import headless_agent
+from pipeline import product_fit
 from pipeline import progress
 from pipeline import redundancy
 from pipeline.store import Store
@@ -66,12 +67,32 @@ class AnalyzeRun:
     stop: agent_wave.Stop | None
 
 
-def _post_steps(store: Store) -> tuple[int, int]:
+@dataclass(frozen=True)
+class PostSteps:
+    orphans: int
+    salvage: int
+    screened: int
+    stop: agent_wave.Stop | None
+
+
+def _post_steps(store: Store, concurrency: int, *, screen: bool = True) -> PostSteps:
+    """Screen standalone PRs for product fit (unless the run already stopped on
+    capacity), then disposition them and refresh salvage items. A failed
+    screen never holds up the steps after it."""
+    screened, stop = 0, None
+    if screen:
+        _say("  screening standalone PRs for product fit…")
+        try:
+            screened, stop = product_fit.run(store, store.all_prs(), concurrency=concurrency,
+                                             say=_say)
+        except Exception as e:
+            _say(f"    ! the product-fit screen failed, continuing: {e!r}")
+        _say(f"  {screened} product-fit verdict(s) recorded.")
     _say("  dispositioning standalone PRs…")
     orphans = analyze_driver.disposition_orphans(store)
     _say("  refreshing salvage-fix action items…")
     salvage = analyze_driver.backfill_salvage_items(store, today=_now()[:10])
-    return orphans, salvage
+    return PostSteps(orphans, salvage, screened, stop)
 
 
 def run(store: Store, *, limit: int, concurrency: int,
@@ -89,8 +110,8 @@ def run(store: Store, *, limit: int, concurrency: int,
          f"up to {conc} at a time.")
     if not todo:
         _say("✓ nothing pending — analysis is current.")
-        _post_steps(store)
-        return AnalyzeRun(0, 0, 0, 0, None)
+        post = _post_steps(store, conc)
+        return AnalyzeRun(0, 0, 0, 0, post.stop)
 
     # One store read + shared redundancy-tree cache up front; workers see only
     # their own pre-built bundle.
@@ -151,10 +172,12 @@ def run(store: Store, *, limit: int, concurrency: int,
 
     # The ledger row is the lane's daily budget, so it lands however the
     # wrap-up ends.
-    orphans = salvage = 0
+    orphans = salvage = screened = 0
     try:
         _say("④ Wrapping up — each step reads every PR from the store:")
-        orphans, salvage = _post_steps(store)
+        post = _post_steps(store, conc, screen=stop is None)
+        orphans, salvage, screened = post.orphans, post.salvage, post.screened
+        stop = stop or post.stop
         display_pass.refresh(store, analyzed, trigger="analyze")
         _say("  counting the clusters still pending (reads the clusters too)…")
         remaining = len(analyze_driver.pending(store))
@@ -165,7 +188,7 @@ def run(store: Store, *, limit: int, concurrency: int,
         record: dict = {"phase": "analyze:commit", "started": started, "finished": _now(),
                         "stats": {"committed": committed, "failed": failed,
                                   "orphans": orphans, "salvage_items": salvage,
-                                  "attempted": len(todo)}}
+                                  "product_fit": screened, "attempted": len(todo)}}
         if trigger:
             record["trigger"] = trigger
         store.append_run(record)

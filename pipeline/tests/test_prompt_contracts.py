@@ -100,11 +100,13 @@ def test_analyze_contract() -> None:
             "Cluster outcome",
             "Selection",
         ),
-        placeholders=(("__BUNDLE_PATH__", 1), ("__BRANCH__", 8)),
+        placeholders=(("__BUNDLE_PATH__", 1), ("__BRANCH__", 8),
+                      ("__WONTFIX_SCOPE__", 1), ("__SCOPE_SECTION__", 1)),
         fields=(
             "cluster_id", "outcome", "rationale", "prs", "pr", "head_sha",
             "disposition", "canonical", "upstream_pr", "upstream_date", "asks",
             "concerns", "coverage", "landed_sha", "covered_by", "split", "root_problem",
+            "scope_rule",
         ),
     )
     prompt_contracts.assert_prompt_contract(
