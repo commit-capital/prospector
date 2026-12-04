@@ -40,7 +40,9 @@ logged. Never hand-run `gh pr merge/close/comment` against `paperclipai/*`.
 ## Product scope
 
 Paperclip keeps a thin core with rich edges, and maintainers have closed
-vendor connections, niche adapters and skill packs on that ground. The
+vendor-built core integrations, niche adapters and skill packs on that ground.
+Vendor catalog cards are welcome as data-only entries that land unfeatured
+(`featured: false`); maintainers promote the good ones. The
 `product_scope` section of `profile.json` writes that policy down so ANALYZE and
 the standalone product-fit screen close such PRs as `close-wontfix`:
 
@@ -55,8 +57,8 @@ the standalone product-fit screen close such PRs as `close-wontfix`:
      "close_when": "the PR loosens a security or trust boundary for every deployment to suit one: an off switch or fail-open path for a guard, an allowlist or auth bypass, or one deployment's identities hard-coded. An operator-only, off-by-default setting that keeps the protection on is in scope.",
      "redirect": "Please open an issue describing your deployment's case, so we can find a scoped option that keeps the protection on."},
     {"id": "vendor-integration",
-     "close_when": "the PR adds a vendor's or niche service's own entry to a built-in catalog: an app, MCP or skill catalog card, a model-provider or routing kind, a secret provider or a sandbox provider, above all when the vendor submits it. Widely used platforms (major clouds and model providers, LiteLLM, Home Assistant) are product calls, not this rule.",
-     "redirect": "Vendors and niche services ship as a custom MCP connection or an external plugin, which work without any change to core."},
+     "close_when": "the PR builds a vendor or niche service into core code: a new model-provider or routing kind, a niche secrets provider, or a vendor's skill bundled into the skill catalog; or it is spam or self-promotion with no real product behind it, or leaves the PR template unfilled. A data-only app or MCP catalog card for a real product with a documented MCP server is in scope: such cards land unfeatured (featured: false) and maintainers promote the good ones.",
+     "redirect": "Vendors and niche services ship as a custom MCP connection, an external plugin, or a data-only catalog card that lands unfeatured."},
     {"id": "niche-adapter",
      "close_when": "the PR adds a built-in agent adapter for a niche coding CLI or a single self-hosted project.",
      "redirect": "New agent CLIs ship as external adapter plugins, as the adapter docs describe."},
