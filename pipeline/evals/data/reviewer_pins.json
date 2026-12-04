@@ -25,10 +25,20 @@
   },
   "fixability": {
     "model": "sonnet",
-    "prompt_sha": "f323beb6bdb680e7",
+    "prompt_sha": "bda1eb5470786e50",
     "provisional": true,
-    "run": null,
-    "score": null
+    "run": "2026-12-04T18:40:32+00:00",
+    "score": {
+      "cases": 0,
+      "failed": 0,
+      "must_catch": 0,
+      "over": 0,
+      "partial": 0,
+      "right": 0,
+      "should_pass": 0,
+      "under": 0,
+      "unreplayable": 0
+    }
   },
   "fixer": {
     "gate_set": null,
