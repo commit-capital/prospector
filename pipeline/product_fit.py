@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import cache
 from typing import TYPE_CHECKING
 
 from pipeline import agent_wave
@@ -36,12 +37,15 @@ if TYPE_CHECKING:
     from pipeline.profile import ProductScope
     from pipeline.store import Store
 
+# The analysis `source` of a route this screen's verdict set.
+SOURCE = "product-fit"
 BATCH = 10
 # PRs screened per analyze run; the backlog drains over successive runs.
 RUN_LIMIT = 100
 _BODY_CHARS = 2000
 
 
+@cache
 def fingerprint(scope: ProductScope) -> str:
     blob = json.dumps({"core": scope.core,
                        "rules": [[r.id, r.close_when, r.redirect] for r in scope.rules]})
@@ -98,7 +102,7 @@ def pending(prs: dict[int, Pr], scope: ProductScope) -> list[Pr]:
     out = []
     for rec in prs.values():
         if (rec.state != "open" or rec.cluster_ids or not is_current(rec, "cluster")
-                or not rec.section("summary") or _exempt(rec)
+                or not rec.section("summary") or _exempt(rec) or gates.bump_exempt(rec)
                 or rec.threat_verdict == "malicious" or rec.drift_state == "already-fixed"
                 or current(rec, scope) is not None):
             continue
@@ -167,37 +171,46 @@ def commit(store: Store, answer: dict, asked: dict[int, Pr],
     errs: list[str] = []
     rules = {r.id for r in scope.rules}
     fp = fingerprint(scope)
-    for row in answer.get("prs") or []:
+    rows = answer.get("prs") if isinstance(answer, dict) else None
+    if not isinstance(rows, list):
+        return 0, ["the answer carries no prs list"]
+    seen: set[int] = set()
+    for row in rows:
         try:
             n = int(row.get("pr"))
-        except (TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError):
             errs.append(f"row {row!r}: no pr number")
             continue
         rec = asked.get(n)
         verdict, rule = row.get("verdict"), row.get("rule")
-        if rec is None:
-            errs.append(f"pr {n}: not in this batch")
+        reason = str(row.get("reason") or "").strip()
+        if rec is None or n in seen:
+            errs.append(f"pr {n}: not in this batch, or answered twice")
         elif row.get("head_sha") != rec.head_sha:
             errs.append(f"pr {n}: head_sha does not match the PR's head")
         elif verdict not in FIT_VERDICTS:
             errs.append(f"pr {n}: verdict {verdict!r} not in {sorted(FIT_VERDICTS)}")
         elif verdict == "out-of-scope" and rule not in rules:
             errs.append(f"pr {n}: rule {rule!r} is not a scope rule")
+        elif verdict != "fits" and not reason:
+            errs.append(f"pr {n}: {verdict} needs a reason")
         else:
             store.edit_pr(n).record_product_fit(
-                verdict, str(row.get("reason") or "").strip(), rules=fp,
+                verdict, reason, rules=fp,
                 rule=rule if verdict == "out-of-scope" else None, head_sha=rec.head_sha)
             written += 1
+        seen.add(n)
+    errs += [f"pr {n}: not answered" for n in sorted(set(asked) - seen)]
     return written, errs
 
 
-def run(store: Store, *, concurrency: int, limit: int = RUN_LIMIT,
+def run(store: Store, prs: dict[int, Pr], *, concurrency: int, limit: int = RUN_LIMIT,
         say: Callable[[str], None] = print) -> tuple[int, agent_wave.Stop | None]:
-    """Screen up to `limit` pending standalone PRs, BATCH per agent and
-    `concurrency` agents at once. Returns the verdicts recorded and why the
+    """Screen up to `limit` of `prs`' pending standalone PRs, BATCH per agent
+    and `concurrency` agents at once. Returns the verdicts recorded and why the
     wave stopped early, if it did."""
     scope = profile.active().product_scope
-    todo = pending(store.all_prs(), scope)[:limit]
+    todo = pending(prs, scope)[:limit]
     if not todo:
         return 0, None
     bodies = store.pr_bodies([r.number for r in todo])
@@ -220,7 +233,10 @@ def run(store: Store, *, concurrency: int, limit: int = RUN_LIMIT,
                 if stop is None and (stop := agent_wave.stop_reason(e, wave.not_started())):
                     say(stop.line)
                 continue
-            written, errs = commit(store, answer, asked, scope)
+            try:
+                written, errs = commit(store, answer, asked, scope)
+            except Exception as e:
+                written, errs = 0, [f"the commit raised: {e!r}"]
             recorded += written
             for e in errs:
                 say(f"    ! product fit: {e}")

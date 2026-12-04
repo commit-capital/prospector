@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from pipeline import ci_signal
+from pipeline import freshness
 from pipeline import gates
 from pipeline import settings
 from pipeline import storekit
@@ -325,7 +326,12 @@ class Pr:
 
     @property
     def scope_rule(self) -> str | None:
-        return self._analysis().get("scope_rule")
+        """The scope rule a current out-of-scope close cites: what its close
+        comment quotes. None once the head moves or the route changes."""
+        a = self._analysis()
+        if a.get("disposition") != "close-wontfix" or not freshness.is_current(self, "analysis"):
+            return None
+        return a.get("scope_rule")
 
     @property
     def upstream_commit(self) -> str | None:
@@ -427,11 +433,11 @@ class Pr:
                  head_sha: str | None = None, from_cluster: int | None = None,
                  concerns: list[dict] | None = None,
                  sanity_trips: list[str] | None = None,
-                 scope_rule: str | None = None) -> None:
+                 scope_rule: str | None = None, source: str | None = None) -> None:
         """Set this PR's analysis disposition — ANALYZE's verdict, stored
         verbatim, with a close-dup's coverage map (`concerns`), computed
-        `sanity_trips`, and an out-of-scope close's `scope_rule` (a
-        product_scope rule id) beside it. The route current facts force on a merge
+        `sanity_trips`, an out-of-scope close's `scope_rule` (a product_scope
+        rule id), and the `source` of a route no agent analysis made beside it. The route current facts force on a merge
         pick (gates.merge_demotion) or a close-dup pick (gates.dup_demotion)
         is derived at read time by the disposition/rationale/asks properties,
         never stored."""
@@ -455,6 +461,8 @@ class Pr:
             section["sanity_trips"] = sanity_trips
         if scope_rule:
             section["scope_rule"] = scope_rule
+        if source:
+            section["source"] = source
         _stamp(self.rec, "analysis", section, head_sha)
         self._persist()
 

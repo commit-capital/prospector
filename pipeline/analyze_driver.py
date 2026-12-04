@@ -128,13 +128,16 @@ def disposition_orphans(store: Store) -> int:
                                               a gate gap derives request-changes
                                               with asks at read time)
 
-    Idempotent: a PR already carrying a current analysis is skipped unless a
-    current product-fit verdict routes it elsewhere, so re-running touches
-    nothing; a moved head staleness-invalidates the analysis and the next run
-    re-dispositions it. Clustered PRs (they get the agentic analysis) and PRs
+    Idempotent: a PR already carrying a current analysis is skipped, so
+    re-running touches nothing; a moved head staleness-invalidates the analysis
+    and the next run re-dispositions it. A current product-fit verdict re-routes
+    this pass's own pick, and a route the screen set is undone when a verdict at
+    this head says the PR fits or its rule is gone; one judged by rules since
+    edited holds until the screen judges it again. Clustered PRs (they get the agentic analysis) and PRs
     no pass has confirmed standalone (stale/absent cluster stamp) are left alone."""
     changed = 0
     scope = profile.active().product_scope
+    rule_ids = {r.id for r in scope.rules}
     for n, rec in sorted(store.all_prs().items()):
         if rec.state != "open":
             continue
@@ -162,14 +165,22 @@ def disposition_orphans(store: Store) -> int:
                                       "Standalone PR — no duplicate or competing PRs; "
                                       f"its own quality gates ({merge_bar_sentence()}) "
                                       "decide readiness.")
-        stored = (rec.section("analysis") or {}).get("disposition")
+        a = rec.section("analysis") or {}
+        stored = a.get("disposition")
         # A stored close-dup on a confirmed standalone is self-contradictory
         # whatever route it derives as: the canonical relationship only holds
         # within a cluster, so it is always re-dispositioned.
-        if (is_current(rec, "analysis") and stored != "close-dup"
-                and (product_fit.current(rec, scope) is None or stored == disposition)):
-            continue                      # already dispositioned at this head
-        store.edit_pr(n).route_to(disposition, rationale, scope_rule=scope_rule)
+        if is_current(rec, "analysis") and stored != "close-dup":
+            if stored == disposition or a.get("from_cluster") is not None:
+                continue
+            if a.get("source") == product_fit.SOURCE:
+                if (product_fit.current(rec, scope) is None
+                        and a.get("scope_rule") in rule_ids | {None}):
+                    continue              # judged by edited rules: wait for the screen
+            elif fit is None:
+                continue                  # already dispositioned at this head
+        store.edit_pr(n).route_to(disposition, rationale, scope_rule=scope_rule,
+                                  source=product_fit.SOURCE if fit is not None else None)
         changed += 1
     return changed
 

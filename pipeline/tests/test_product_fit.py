@@ -103,6 +103,16 @@ class TestCommit:
         assert (fit["verdict"], fit["rule"]) == ("out-of-scope", "vendor-integration")
         assert s.load_pr(2).section("product_fit") is None
 
+    def test_malformed_answers_are_refused_not_raised(self, tmp_path):
+        s = Store(tmp_path)
+        _standalone(s, 1)
+        asked = {1: s.load_pr(1)}
+        assert product_fit.commit(s, [], asked, SCOPE)[0] == 0  # type: ignore[arg-type]
+        written, errs = product_fit.commit(s, {"prs": ["x", {"pr": 1, "head_sha": "h1",
+                                                            "verdict": "product-call"}]},
+                                           asked, SCOPE)
+        assert written == 0 and any("needs a reason" in e for e in errs)
+
 
 class TestOrphanRouting:
     def test_out_of_scope_closes_wontfix_citing_the_rule(self, tmp_path):
@@ -151,6 +161,42 @@ class TestOrphanRouting:
         ad.disposition_orphans(s)
         assert s.load_pr(1).section("analysis")["disposition"] == "merge"
 
+    def test_a_fits_verdict_undoes_a_screen_close(self, tmp_path):
+        s = Store(tmp_path)
+        _standalone(s, 1)
+        _fit(s, 1, "out-of-scope", rule="vendor-integration")
+        ad.disposition_orphans(s)
+        _fit(s, 1, "fits")
+        assert ad.disposition_orphans(s) == 1
+        assert s.load_pr(1).section("analysis")["disposition"] == "merge"
+
+    def test_edited_rules_hold_a_close_until_rescreened(self, tmp_path, monkeypatch):
+        s = Store(tmp_path)
+        _standalone(s, 1)
+        _fit(s, 1, "out-of-scope", rule="vendor-integration")
+        ad.disposition_orphans(s)
+        edited = profile.ProductScope(core="Edited.", rules=SCOPE.rules)
+        monkeypatch.setattr(profile, "active", lambda: profile.RepoProfile(product_scope=edited))
+        assert ad.disposition_orphans(s) == 0
+        assert s.load_pr(1).section("analysis")["disposition"] == "close-wontfix"
+
+    def test_a_removed_rule_undoes_its_close(self, tmp_path, monkeypatch):
+        s = Store(tmp_path)
+        _standalone(s, 1)
+        _fit(s, 1, "out-of-scope", rule="vendor-integration")
+        ad.disposition_orphans(s)
+        monkeypatch.setattr(profile, "active", lambda: profile.RepoProfile())
+        assert ad.disposition_orphans(s) == 1
+        assert s.load_pr(1).section("analysis")["disposition"] == "merge"
+
+    def test_a_cluster_analysis_is_left_alone(self, tmp_path):
+        s = Store(tmp_path)
+        _standalone(s, 1)
+        set_section(s, 1, "analysis", {"disposition": "request-changes", "rationale": "r",
+                                       "asks": ["fix"], "from_cluster": 4})
+        _fit(s, 1, "out-of-scope", rule="vendor-integration")
+        assert ad.disposition_orphans(s) == 0
+
     def test_a_stale_verdict_routes_nothing(self, tmp_path):
         s = Store(tmp_path)
         _standalone(s, 1)
@@ -193,6 +239,9 @@ class TestCloseComment:
         assert "custom MCP connection" in text
         generic = decisions.default_comment(models.CloseAction(action="CLOSE_WONTFIX"))
         assert "approach conflicts" in generic
+        gone = decisions.default_comment(models.CloseAction(action="CLOSE_WONTFIX",
+                                                            scope_rule="removed"))
+        assert "approach" not in gone
 
 
 class TestRun:
@@ -207,7 +256,7 @@ class TestRun:
             return {"prs": [{"pr": e["pr"], "head_sha": e["head_sha"], "verdict": "fits",
                              "reason": ""} for e in batch]}
         monkeypatch.setattr(product_fit, "screen", fake_screen)
-        recorded, stop = product_fit.run(s, concurrency=2, say=lambda _: None)
+        recorded, stop = product_fit.run(s, s.all_prs(), concurrency=2, say=lambda _: None)
         assert (recorded, stop) == (12, None)
         assert sorted(len(b) for b in batches) == [2, 10]
         assert product_fit.pending(s.all_prs(), SCOPE) == []

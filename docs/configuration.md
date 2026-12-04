@@ -41,7 +41,7 @@ sentence and `rules`, each an `id`, the PRs it closes (`close_when`), and where
 that work belongs instead (`redirect`). ANALYZE closes a clustered PR a rule
 covers as `close-wontfix`, and `pipeline/product_fit.py` screens standalone
 PRs against the same rules. The close comment quotes the rule's `redirect`.
-Editing the rules re-screens every standalone PR on the next analyze run.
+Editing the rules re-screens the standalone PRs, a batch of them each analyze run; a PR closed by a rule that no longer exists goes back to its ordinary route.
 
 Every worker queue — security review, verification, autofix, and the issue-fix
 lane — takes a maintainer's PR or issue ahead of all other work. A maintainer is

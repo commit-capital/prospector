@@ -71,6 +71,8 @@ def default_comment(a: models.CloseAction) -> str:
         return ("Thanks for the contribution! The maintainers keep the core project focused, and "
                 f"this change falls outside it. {rule.redirect} Closing during triage — the work "
                 "is welcome in that form.")
+    if act == "CLOSE_WONTFIX" and a.scope_rule:   # a rule since removed: claim nothing
+        return "Thanks for the contribution! Closing this PR during triage."
     if act == "CLOSE_WONTFIX":
         return ("Thanks for the contribution! After review, we've decided not to take this change: its "
                 "approach conflicts with how this part of the codebase is meant to work, so it isn't something "
