@@ -297,6 +297,7 @@ def run_once(store: IssueStore) -> bool:
         with _state_lock:
             state["current"].discard(n)
     print(f"[issue-fix] #{n}: {outcome}", flush=True)
+    fix_review_runner.hold_question_bases(store)
     after = store.load_issue(n)
     faulted = bool(after and (after.fix_run or {}).get("fault"))
     if status == "failed" or faulted:

@@ -21,7 +21,9 @@ concurrent reader's artifacts alive without any cross-thread locking.
 
 A generation named in the held list (`HELD_FILE`) is kept by identity too and
 takes no slot: the issue-fix evaluation set holds a base per period of history,
-built once and replayed against for as long as the set names it.
+built once and replayed against for as long as the set names it. The
+issue-fix lane's questions hold their bases the same way (`QUESTIONS_FILE`),
+but only while each still waits on an answer.
 
 A generation is written by one build at a time. `generation_lock` is an
 advisory lock on a file beside the generation's directory: every build of that
@@ -37,7 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -75,6 +77,9 @@ KEEP_GENERATIONS = 2
 
 # The held generations, one sha12 per line.
 HELD_FILE = SCRATCH / "held-bases"
+# The bases of the issue-fix lane's questions still waiting on an answer, in
+# the same shape, rewritten whole by `hold_questions`.
+QUESTIONS_FILE = SCRATCH / "question-bases"
 
 # How much BuildKit cache a sweep tolerates. A base build stages a
 # multi-gigabyte pnpm store per default-branch head, and every cache record it
@@ -275,19 +280,31 @@ def list_generations() -> list[Generation]:
 _OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
 
-def held_shas() -> frozenset[str]:
-    """The sha12s the held list names; empty when there is no list."""
+def _read_shas(path: Path) -> frozenset[str]:
     try:
-        lines = HELD_FILE.read_text().splitlines()
+        lines = path.read_text().splitlines()
     except OSError:
         return frozenset()
     return frozenset(ln.strip() for ln in lines if _SHA12_RE.fullmatch(ln.strip()))
 
 
+def _write_shas(path: Path, shas: Iterable[str]) -> None:
+    storekit.atomic_write_text(path, "".join(f"{s}\n" for s in sorted(shas)))
+
+
+def held_shas() -> frozenset[str]:
+    """The sha12s either held list names."""
+    return _read_shas(HELD_FILE) | _read_shas(QUESTIONS_FILE)
+
+
 def hold(sha: str) -> None:
     """Add `sha`'s generation to the held list."""
-    held = held_shas() | {sha[:12]}
-    storekit.atomic_write_text(HELD_FILE, "".join(f"{s}\n" for s in sorted(held)))
+    _write_shas(HELD_FILE, _read_shas(HELD_FILE) | {sha[:12]})
+
+
+def hold_questions(shas: Iterable[str]) -> None:
+    """Hold exactly `shas` for the open questions, releasing every other."""
+    _write_shas(QUESTIONS_FILE, {s[:12] for s in shas})
 
 
 def plan(generations: list[Generation], pinned_sha: str | None,

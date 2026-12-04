@@ -72,6 +72,15 @@ class TestPlan:
         gc.hold("f" * 12)
         assert gc.held_shas() == frozenset({"e" * 12, "f" * 12})
 
+    def test_the_question_list_is_rewritten_whole_and_held_beside_the_other(
+            self, tmp_path, monkeypatch):
+        monkeypatch.setattr(gc, "HELD_FILE", tmp_path / "held-bases")
+        monkeypatch.setattr(gc, "QUESTIONS_FILE", tmp_path / "question-bases")
+        gc.hold("e" * 12)
+        gc.hold_questions(["a" * 40, "b" * 12])
+        gc.hold_questions(["b" * 12])
+        assert gc.held_shas() == frozenset({"e" * 12, "b" * 12})
+
     def test_the_most_recent_other_generation_survives(self):
         gens = [gen("a" * 12, age_h=0.0), gen("b" * 12, age_h=5.0),
                 gen("c" * 12, age_h=50.0)]

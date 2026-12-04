@@ -48,7 +48,8 @@ from issue_triage import (
     solo_lane,
 )
 from issue_triage.issue_store import IssueStore
-from pipeline import gates, headless_agent, prove, settings, storekit, threats, verdict_log
+from pipeline import (gates, headless_agent, prove, settings, storekit, threats, verdict_log,
+                      verify_gc)
 from pipeline.store import Store
 
 # A follow-up revision answers the pull request's reviewers; the design lens's
@@ -329,6 +330,18 @@ def _write_run(store: IssueStore, n: int, record: dict, question: dict | None) -
 def _note(store: IssueStore, n: int, text: str) -> None:
     store.edit_issue(n).append_fix_thread({"at": storekit.now(), "by": "worker",
                                            "kind": "note", "text": text})
+
+
+def hold_question_bases(store: IssueStore) -> None:
+    """Hold the base of each open issue whose question, asked from this
+    machine, still waits on an answer, so the answer resumes on it; release
+    every other question's base to the verify sweep."""
+    rows = store.issue_rows([("fix_run", "base_sha"), ("fix_run", "host")], states=["open"],
+                            present=[("fix_run", "question", "asked", "at"),
+                                     ("fix_run", "question", "answered")])
+    host = settings.worker_id()
+    verify_gc.hold_questions(str(sha) for _, (sha, on, asked, answered) in rows
+                             if sha and on == host and asked and not answered)
 
 
 def run_request(store: IssueStore, n: int, req: dict, *,

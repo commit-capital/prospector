@@ -1640,9 +1640,8 @@ def ask_issue_question(issue: int, *, dry_run: bool = True) -> dict:
     bot comment. The run must pass `issue_gates.question_gate` and the rendered
     comment `dispute_question.problems`. The drafted question is kept beside the
     run's result, so a dry-run's draft is the one a live run posts; a question
-    already posted is reported, never asked twice. A live post holds the run's
-    base image against the verify sweep until the answer resumes it. With no
-    token every run is a dry-run. Every outcome is logged to Activity."""
+    already posted is reported, never asked twice. With no token every run is a
+    dry-run. Every outcome is logged to Activity."""
     from datetime import datetime, timezone
 
     from issue_triage import (
@@ -1653,8 +1652,6 @@ def ask_issue_question(issue: int, *, dry_run: bool = True) -> dict:
         propose,
         public_loop,
     )
-    from pipeline import verify_gc
-
     base_res = {"issue": int(issue), "action": "QUESTION"}
 
     def done(status: str, detail: str, *, dry: bool, **extra: object) -> dict:
@@ -1717,7 +1714,6 @@ def ask_issue_question(issue: int, *, dry_run: bool = True) -> dict:
     def remember(res: dict) -> None:
         saved["posted"] = {"url": res["url"], "asked_at": asked.isoformat(timespec="seconds")}
         path.write_text(dispute_question.dumps(saved))
-        verify_gc.hold(record["base_sha"])
 
     return _bot_write("issue-question", base_res, dry_run=dry_run, preview=preview,
                       attempt=attempt, failure="asking the question failed unexpectedly",
