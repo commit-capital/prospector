@@ -873,3 +873,44 @@ def test_an_issue_asked_its_limit_is_left_to_a_maintainer(store, writes):
     store.edit_issue(1).record_fix_triage({"verdict": "ask", "asks": public_loop.MAX_ASKS})
     assert public_loop.ask_triage(store.load_issue(1), ASK) == "capped"
     assert writes == []
+
+
+SPLIT = {"verdict": "ask", "asked": "posted", "asks": 1,
+         "gaps": [{"kind": "several-asks", "ask": "Please file each as its own issue"}]}
+GO_PRIMARY = {"verdict": "go", "primary": "x should be 2. Fixes #9"}
+
+
+def test_a_split_ask_that_now_goes_is_withdrawn_once_inert(store, writes, monkeypatch):
+    bodies: list[str] = []
+    from prospector_app.backend import executor
+    posted = executor.post_fix_comment
+
+    def capture(number, body, **kw):
+        bodies.append(body)
+        return posted(number, body, **kw)
+
+    monkeypatch.setattr(executor, "post_fix_comment", capture)
+    store.edit_issue(1).record_fix_triage(SPLIT)
+    assert public_loop.withdraw_split(store.load_issue(1), GO_PRIMARY) == "posted"
+    assert writes == [("comment", 1, "split-withdrawn", False)]
+    assert public_comments.problems(bodies[0]) == []
+    assert "No need to split" in bodies[0] and "Fixes #9" not in bodies[0]
+
+
+@pytest.mark.parametrize("prior, record", [
+    (SPLIT, {"verdict": "ask"}),
+    ({**SPLIT, "asked": "dry-run"}, GO_PRIMARY),
+    ({**SPLIT, "gaps": [{"kind": "no-repro", "ask": "Which version?"}]}, GO_PRIMARY),
+    ({"verdict": "go"}, GO_PRIMARY),
+])
+def test_only_a_posted_split_ask_that_now_goes_is_withdrawn(store, writes, prior, record):
+    store.edit_issue(1).record_fix_triage(prior)
+    assert public_loop.withdraw_split(store.load_issue(1), record) is None
+    assert writes == []
+
+
+def test_a_split_ask_out_of_scope_is_not_withdrawn(store, writes):
+    _save(store, 2, association="NONE")
+    store.edit_issue(2).record_fix_triage(SPLIT)
+    assert public_loop.withdraw_split(store.load_issue(2), GO_PRIMARY) == "out-of-scope"
+    assert writes == []

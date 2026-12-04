@@ -382,6 +382,14 @@ def issue_fix_followup() -> str:
     return value if value in ("off", "dry-run", "live") else "live"
 
 
+def issue_subissues() -> str:
+    """What the issue-fix worker does with the requests a merged fix left
+    (`issue_triage.subissues`): `dry-run` (the default) notes each follow-up
+    issue it would file, `live` files them, `off` neither."""
+    value = os.environ.get("TRIAGE_ISSUE_SUBISSUES", "dry-run").strip().lower()
+    return value if value in ("off", "dry-run", "live") else "dry-run"
+
+
 def issue_fix_public() -> str:
     """What the issue-fix worker writes on GitHub for an issue in the public
     loop's scope (`issue_triage.public_loop`): `live` (the default) sets its

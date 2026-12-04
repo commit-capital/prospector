@@ -216,13 +216,25 @@ def test_the_hunter_takes_an_easy_fix_ahead_of_a_more_fixable_one(
     assert sorted(keys, key=keys.get, reverse=True) == [3, 2, 1]
 
 
-def test_a_report_asking_for_several_things_goes_back_to_its_author(clone, monkeypatch):
-    _agent(monkeypatch, {**GO, "requests": ["x should be 2", "add a --verbose flag"]})
+def test_a_report_asking_for_several_things_fixes_its_primary_one(clone, monkeypatch):
+    _agent(monkeypatch, {**GO, "requests": ["x should be 2", "add a --verbose flag"],
+                         "primary": "x should be 2",
+                         "gaps": [{"kind": "several-asks", "ask": "split it"}]})
     out = fixability.review(clone, title="t", body="b")
-    assert out["verdict"] == "ask"
-    [gap] = out["gaps"]
-    assert gap["kind"] == "several-asks" and "add a --verbose flag" in gap["ask"]
-    assert out["question"]
+    assert out["verdict"] == "go" and out["gaps"] == []
+    assert out["primary"] == "x should be 2"
+    note = fixability.scope_note(out)
+    assert "Fix only this one: x should be 2" in note and "add a --verbose flag" in note
+
+
+def test_a_primary_not_among_the_requests_falls_back_to_the_first(clone, monkeypatch):
+    _agent(monkeypatch, {**GO, "requests": ["x should be 2", "add a flag"], "primary": "?"})
+    assert fixability.review(clone, title="t", body="b")["primary"] == "x should be 2"
+
+
+def test_a_report_of_one_request_carries_no_scope_note(clone, monkeypatch):
+    _agent(monkeypatch, {**GO, "requests": ["x should be 2"], "primary": "x should be 2"})
+    assert fixability.scope_note(fixability.review(clone, title="t", body="b")) is None
 
 
 def test_a_go_with_an_author_gap_waits_on_the_author(clone, monkeypatch):
@@ -256,10 +268,10 @@ def test_a_cleaner_approach_rides_with_the_triage(clone, monkeypatch):
     assert out["approach"] == "The report patches the caller; the cause is in x.ts"
 
 
-def test_the_prompt_asks_for_one_concrete_ask_and_lets_a_test_stub_a_service(clone, monkeypatch):
+def test_the_prompt_picks_one_request_and_lets_a_test_stub_a_service(clone, monkeypatch):
     prompts = _agent(monkeypatch, GO)
     fixability.review(clone, title="t", body="b")
-    assert "several-asks" in prompts[0] and "stub" in prompts[0]
+    assert "`primary`" in prompts[0] and "several-asks" not in prompts[0] and "stub" in prompts[0]
 
 
 def test_a_go_judged_before_the_bar_reads_as_stale(tmp_path, clone, search, monkeypatch):
@@ -277,4 +289,16 @@ def test_an_ask_judged_before_the_bar_stays_current(tmp_path):
     _issue(store)
     store.edit_issue(7).record_fix_triage({"verdict": "ask", "kind": "defect",
                                            "question": "A or B?", "asks": 1})
+    assert fixability.current(store.load_issue(7))["verdict"] == "ask"
+
+
+def test_a_split_only_ask_judged_before_the_bar_reads_as_stale(tmp_path):
+    store = IssueStore(tmp_path)
+    _issue(store)
+    split = {"verdict": "ask", "kind": "defect", "asks": 1, "asked": "posted", "bar": 1,
+             "gaps": [{"kind": "several-asks", "ask": "Please file each as its own issue"}]}
+    store.edit_issue(7).record_fix_triage(split)
+    assert fixability.current(store.load_issue(7)) is None
+    store.edit_issue(7).record_fix_triage({**split, "gaps": [
+        *split["gaps"], {"kind": "no-repro", "ask": "Which version?"}]})
     assert fixability.current(store.load_issue(7))["verdict"] == "ask"

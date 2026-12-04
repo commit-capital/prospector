@@ -479,6 +479,34 @@ def ask_triage(issue: Issue, record: dict) -> str:
             else "dry-run" if status == "dry-run" else "error")
 
 
+def withdraw_split(issue: Issue, record: dict) -> str | None:
+    """Tell issue `issue`'s author, as the bot, that the split this pipeline
+    asked of the report is no longer needed, once its new triage `record` is
+    a `go`. None when the last triage posted no split-only ask; otherwise
+    what became of the comment, as `ask_triage` says."""
+    from issue_triage import fixability
+    from prospector_app.backend import executor
+
+    prior = issue.fix_triage or {}
+    if (record.get("verdict") != "go" or prior.get("asked") != "posted"
+            or not fixability.split_only(prior)):
+        return None
+    mode = settings.issue_fix_public()
+    if mode == "off" or not in_scope(issue):
+        return "out-of-scope"
+    key = "split-withdrawn"
+    body = public_comments.split_withdrawn(issue.number, key, record.get("primary"))
+    if public_comments.problems(body):
+        return "refused"
+    res = executor.post_fix_comment(issue.number, body,
+                                    marker=public_comments.marker(issue.number, key),
+                                    issue=issue.number, comment_kind="split-withdrawn",
+                                    dry_run=issue_mode(issue, mode) != "live")
+    status = res.get("status")
+    return ("posted" if status in ("executed", "exists")
+            else "dry-run" if status == "dry-run" else "error")
+
+
 def sync_issue(store: IssueStore, issue: Issue, *, mode: str, host: str,
                now: datetime) -> bool:
     """Bring GitHub in line with issue `issue`'s attempt. Whether it wrote, or

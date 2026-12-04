@@ -154,7 +154,11 @@ _JSON = JSON().with_variant(JSONB, "postgresql")
 # 49 — a PR's `signals.ci_failures` carries the `basis` its verdict was judged
 #      from, which lets ingest skip the full read; an older sweep rewrites it
 #      without one on every PR, so every ingest reads the corpus in full.
-STORE_SCHEMA_VERSION = 49
+# 50 — an issue's `fix_triage` names its `primary` request under report bar 2,
+#      which re-judges split-only asks, and `fix_followup` carries `subissues`;
+#      an older worker reads a bar-2 `go` as stale and asks the author to split
+#      the report again.
+STORE_SCHEMA_VERSION = 50
 
 # saved_at is a microsecond-resolution ISO timestamp stamped on every save — when
 # the store row was last written (distinct from `updated_at`, which mirrors the

@@ -115,6 +115,39 @@ def triage_question(issue: int, key: str, question: object, readings: list,
     return _finish(issue, key, lines)
 
 
+def split_withdrawn(issue: int, key: str, primary: object) -> str:
+    """The comment on issue `issue` when a triage that asked its author to
+    split the report now fixes it one request at a time, starting with
+    `primary`."""
+    what = quiet(primary, REASON_MAX)
+    return _finish(issue, key, [
+        "No need to split this report into separate issues after all. Prospector's "
+        "automated fix pipeline will take the changes it asks for one at a time"
+        + (f", starting with this one: {what}." if what else "."),
+        "", "Thanks for the detailed report!"])
+
+
+def subissue_title(request: object) -> str:
+    """A follow-up issue's title: the request it carries, as one inert line."""
+    return quiet(request, 200) or "Follow-up request"
+
+
+def subissue_body(parent: int, key: str, author: str, pr: int, request: object,
+                  others: list[str]) -> str:
+    """The body of the follow-up issue that carries `request`, one of the
+    several requests in issue `parent`, which `author` filed, after pull request
+    `pr` fixed another of them. `others` are the requests filed beside it. The
+    author is credited without a live mention; GitHub links the report back."""
+    lines = [f"Split from #{int(parent)}, reported by `@{quiet(author, 60)}`.", "",
+             f"That report asked for several separate changes. #{int(pr)} fixed one of "
+             "them; this issue tracks another:", "", f"> {quiet(request)}."]
+    if others:
+        lines += ["", "The others are tracked beside it:", *[f"- {quiet(o, REASON_MAX)}."
+                                                              for o in others]]
+    lines += ["", f"The original report and its discussion are in #{int(parent)}."]
+    return _finish(parent, key, lines)
+
+
 def closed_out(issue: int, key: str, kind: str, reason: object, tests: list[str]) -> str:
     """The comment when Prospector closes issue `issue` unattended
     (`close_out`): its triage `kind` and `reason`, and for an already-fixed

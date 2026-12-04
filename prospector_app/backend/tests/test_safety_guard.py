@@ -147,6 +147,7 @@ def test_a_lane_branch_proposal_cannot_open_from_a_replacement_branch(monkeypatc
     lambda: sg.bot_merge_run(["gh", "pr", "merge", "123", "--squash"]),
     lambda: sg.label_bot_run("add", "needs answer", number=12),
     lambda: sg.close_bot_run(12, "completed"),
+    lambda: sg.subissue_bot_run(12, "t", "Split from #12."),
     lambda: sg.propose_bot_run({"title": "t", "body": "b", "head": "pushbot:prospector/issue-7-0123abcd",
                                 "base": sg.settings.default_branch(), "maintainer_can_modify": False}),
     lambda: sg.replace_bot_run(_replacement()),
@@ -329,6 +330,63 @@ def test_any_other_close_is_refused(monkeypatch, number, reason):
     seen = _label_runs(monkeypatch)
     with pytest.raises(sg.WriteAttemptBlocked):
         sg.close_bot_run(number, reason)
+    assert seen == []
+
+
+# --- the follow-up issue ----------------------------------------------------------
+
+def _subissue_runs(monkeypatch, made: str = '{"id": 991, "number": 55}'):
+    from types import SimpleNamespace
+    seen: list[tuple[list[str], str | None]] = []
+
+    def fake_run(argv, **kw):
+        seen.append((argv, kw.get("input")))
+        return SimpleNamespace(returncode=0, stdout=made if len(seen) == 1 else "{}", stderr="")
+
+    monkeypatch.setattr(sg.subprocess, "run", fake_run)
+    monkeypatch.setattr(sg, "assert_store_writes_safe", lambda: None)
+    monkeypatch.setattr("pipeline.bot_token.get", lambda: "tok")
+    return seen
+
+
+def test_a_follow_up_issue_is_filed_with_a_title_and_body_and_attached_to_its_parent(
+        monkeypatch):
+    import json
+    seen = _subissue_runs(monkeypatch)
+    made, linked = sg.subissue_bot_run(12, "x should be 2", "Split from #12, by @a.")
+    assert made.returncode == 0 and linked is not None
+    (create, body), (attach, link) = seen
+    repo = sg.settings.repo()
+    assert create == ["gh", "api", "--method", "POST", f"repos/{repo}/issues", "--input", "-"]
+    assert json.loads(body or "") == {"title": "x should be 2", "body": "Split from #12, by @a."}
+    assert attach == ["gh", "api", "--method", "POST", f"repos/{repo}/issues/12/sub_issues",
+                      "--input", "-"]
+    assert json.loads(link or "") == {"sub_issue_id": 991}
+
+
+def test_a_follow_up_issue_with_no_id_back_is_not_attached(monkeypatch):
+    seen = _subissue_runs(monkeypatch, made="{}")
+    _, linked = sg.subissue_bot_run(12, "t", "Split from #12.")
+    assert linked is None and len(seen) == 1
+
+
+@pytest.mark.parametrize(("parent", "title", "body"), [
+    (0, "t", "Split from #0."),
+    (True, "t", "Split from #1."),
+    ("12", "t", "Split from #12."),
+    (12, "", "Split from #12."),
+    (12, "  ", "Split from #12."),
+    (12, "t" * (sg.SUBISSUE_TITLE_MAX + 1), "Split from #12."),
+    (12, "t", "Split from #12." + "x" * sg.SUBISSUE_BODY_MAX),
+    (12, "t", "Split from #123."),
+    (12, "t", "Split from other/repo#12."),
+    (12, "t", "No parent named here."),
+    (12, 3, "Split from #12."),
+])
+def test_any_other_follow_up_issue_is_refused(monkeypatch, parent, title, body):
+    seen = _subissue_runs(monkeypatch)
+    with pytest.raises(sg.WriteAttemptBlocked):
+        sg.subissue_bot_run(parent, title, body)
     assert seen == []
 
 

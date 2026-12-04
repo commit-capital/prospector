@@ -13,7 +13,7 @@ import { SkeletonRows } from "../components/SkeletonRows";
 const KIND_ICON: Record<string, string> = {
   merge: "🔀", close: "📮", comment: "💬", review: "📝", "line-comment": "💬", "review-retrigger": "🔁",
   "design-findings": "💬", "design-approve": "✅", "security-approve": "✅", "verify-approve": "✅", "pr-edit": "✏️", resubmit: "🔄", "pr-replace": "🔄", reopen: "↩", undo: "⤺", handoff: "📤", reconcile: "♻️", "issue-close": "🎫",
-  "issue-fix-rerun": "🔁", "issue-fix": "🛠️",
+  "issue-fix-rerun": "🔁", "issue-fix": "🛠️", "issue-file": "🧩",
 };
 const KIND_TIP: Record<string, string> = {
   merge: "A PR was merged upstream as {bot}.",
@@ -29,6 +29,7 @@ const KIND_TIP: Record<string, string> = {
   "verify-approve": "An operator approved a PR's escalated verification, with a reason. Recorded in Prospector; nothing posted upstream.",
   "pr-edit": "A PR's description was rewritten as {bot}.",
   "issue-fix-rerun": "The failed CI jobs on an issue-fix PR were re-run as {bot}.",
+  "issue-file": "A part of a report that a merged issue-fix PR left unaddressed was filed as {bot}, as a sub-issue of the report.",
   "issue-fix": "An operator directed an issue's fix — asked for one, sent it back, answered, approved, chose another PR, or cancelled. Recorded in Prospector; nothing posted upstream.",
   resubmit: "A contributor PR branch was pushed to (a fix, a rebase, a base merge, or a conflict resolution) through the guarded resubmit flow.",
   "pr-replace": "A replacement PR was opened as {bot} for a PR whose fork branch could not be pushed to. The original PR was left as it was.",

@@ -54,6 +54,7 @@ from issue_triage import (
     followup,
     issue_freshness,
     public_loop,
+    subissues,
 )
 from issue_triage.issue_model import Issue
 from issue_triage.issue_store import IssueStore
@@ -438,6 +439,8 @@ def _judge(store: IssueStore, issue: Issue, base: prove.PinnedBase, trigger: str
     if record["verdict"] == "ask":
         record["asked"] = public_loop.ask_triage(issue, record)
         record["asks"] += record["asked"] == "posted"
+    elif withdrawn := public_loop.withdraw_split(issue, record):
+        record["split_withdrawn"] = withdrawn
     store.edit_issue(n).record_fix_triage(record)
     store.append_run({"phase": "issue-triage:run", "issue": n, "started": started,
                       "finished": storekit.now(), "trigger": trigger,
@@ -562,7 +565,8 @@ def fill(store: IssueStore, want: int) -> list[int]:
     ahead of any other, then an easy fix, then by fixability, then the newest
     (`fixability.hunt_key`), never past the day's budget and only while the
     lane's AI capacity is open. The triage's replies and its read of the fix
-    (`approach`) ride as notes. The issues
+    (`approach`) and, for a report of several requests, which one to fix
+    (`fixability.scope_note`) ride as notes. The issues
     queued. Picks come from the app's issue snapshot; the day's count is read
     from the store, and each queue write re-checks the issue there."""
     from prospector_app.backend import issue_data
@@ -577,7 +581,8 @@ def fill(store: IssueStore, want: int) -> list[int]:
         if _budget_spent(store) or not _capacity_open():
             break
         approach = tri.get("approach") and f"The triage's read of the fix: {tri['approach']}"
-        notes = "\n\n".join(p for p in (tri.get("notes"), approach) if p) or None
+        notes = "\n\n".join(p for p in (tri.get("notes"), approach, fixability.scope_note(tri))
+                            if p) or None
         ok, _ = fix_review.queue(store, n, "solve", by="hunter", source="hunter",
                                  guidance=tri.get("guidance"), notes=notes)
         if ok:
@@ -592,9 +597,11 @@ def hunt(store: IssueStore) -> int | None:
 
 def _follow_up(store: IssueStore) -> None:
     """`followup.poll`, whose reply routing runs an agent only while the lane's
-    AI capacity is open; its other steps run regardless."""
+    AI capacity is open; its other steps run regardless. Then the requests a
+    merged fix left are filed (`subissues.sweep`)."""
     with _metered():
         followup.poll(store, may_route=_capacity_open)
+    subissues.sweep(store)
 
 
 def _answer_replies(store: IssueStore) -> None:
