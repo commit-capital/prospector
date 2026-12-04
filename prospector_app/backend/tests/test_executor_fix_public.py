@@ -217,11 +217,11 @@ def test_a_follow_up_issue_is_filed_once_under_its_parent(gh, filing):
     assert {e[0] for e in gh["events"]} == {"issue-file"}
 
 
-def test_a_follow_up_issue_that_cannot_be_attached_is_an_error(gh, filing):
+def test_a_follow_up_issue_that_cannot_be_attached_still_counts_as_filed(gh, filing):
     filing["linked"] = 1
     res = executor.file_subissue(7, "t", "Split from #7\n<!-- m -->", marker="<!-- m -->",
                                  dry_run=False)
-    assert res["status"] == "error" and "could not attach" in res["detail"]
+    assert res["status"] == "unattached" and res["number"] == 55
 
 
 def test_a_follow_up_issue_on_a_dry_run_files_nothing(gh, filing):

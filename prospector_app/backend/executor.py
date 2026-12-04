@@ -1570,8 +1570,9 @@ def file_subissue(parent: int, title: str, body: str, *, marker: str,
                   dry_run: bool = True) -> dict:
     """File a follow-up issue as the bot and attach it as a sub-issue of
     `parent` (`safety_guard.subissue_bot_run`), unless one carrying `marker`
-    is already there. With no token every run is a dry-run. Logged to
-    Activity."""
+    is already there. An issue filed but not attached is `unattached`, not an
+    error, so it is never filed twice. With no token every run is a dry-run.
+    Logged to Activity."""
     base: dict = {"issue": int(parent), "action": "FILE_SUBISSUE", "title": title[:200]}
 
     def attempt() -> dict[str, object]:
@@ -1584,8 +1585,9 @@ def file_subissue(parent: int, title: str, body: str, *, marker: str,
         number = (json.loads(made.stdout or "{}") or {}).get("number")
         if linked is None or linked.returncode != 0:
             why = (_gh_api_error(linked) if linked else None) or "no issue id came back"
-            return {"status": "error", "number": number,
-                    "detail": f"filed #{number} but could not attach it under #{parent}: {why}"}
+            return {"status": "unattached", "number": number,
+                    "detail": f"filed #{number}, which links #{parent} but is not attached "
+                              f"under it: {why}"}
         return {"status": "executed", "number": number,
                 "detail": f"filed #{number} under #{parent}"}
 

@@ -31,10 +31,8 @@ with `409 {"unconfigured": true}`.
   Activity log. Widening any allowlist needs security-focused tests.
 - **Issue closes are operator-directed**, except `issue_triage/close_out.py`'s
   through `close_bot_run`, which never closes a maintainer's issue.
-- **The bot files issues only as follow-ups** (`issue_triage/subissues.py`,
-  through `subissue_bot_run`): the parts of a report that a merged issue-fix
-  pull request's reviewers found it did not address, each filed as a sub-issue
-  of the report it came from.
+- **The bot files issues only as sub-issues of a report** (`issue_triage/subissues.py`,
+  through `subissue_bot_run`), never on a maintainer's issue.
 - **Unattended abandoned-PR closes** are decided by `gates.abandoned_close`
   alone and go through `executor.execute_pr` as the bot.
 - **Never hand-run `gh` writes against the triaged repository.** The

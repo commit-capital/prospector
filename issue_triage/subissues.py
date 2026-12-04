@@ -5,21 +5,26 @@ The fixability triage (`fixability`) holds a report of several requests to its
 issue whose issue-fix pull request merged (`fix_followup.closed_as`) while its
 triage named other requests, and files each of them as a sub-issue of the
 report through the executor (`executor.file_subissue`), crediting the report's
-author. A body `public_comments.problems` refuses is not filed. The request text is the triage's reading of the author's report, so
-nothing a third party wrote is filed. Each issue is filed once a pull request:
-the record (`fix_followup.subissues`) names the pull request and what came of
-each request, and the executor skips one already under the parent. A
-maintainer's issue is left to them.
+author. The request text is the triage's reading of the author's report, so
+nothing a third party wrote is filed. A maintainer's issue is left to them.
 
-It follows `settings.issue_subissues`: `off` files nothing, and `dry-run` notes
-each issue it would file on the report's thread and records nothing, so a later
-`live` pass still files them.
+`fix_followup.subissues` records, for the merged pull request, what came of
+each request under a key from its text, so a re-triage that reorders them
+files none twice. A request is done once filed (attached under the report or
+not) or refused by `public_comments.problems`; one whose write fails is tried
+again up to MAX_TRIES passes.
+
+It runs in the public loop's mode for the issue (`public_loop.issue_mode`,
+`settings.issue_fix_public`, out of scope is off), held further by
+`settings.issue_subissues`: `off` files nothing, and `dry-run` notes once on
+the report's thread what it would file, so a later `live` pass still files it.
 """
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING
 
-from issue_triage import public_comments
+from issue_triage import public_comments, public_loop
 from pipeline import gates, settings, storekit
 
 if TYPE_CHECKING:
@@ -28,20 +33,44 @@ if TYPE_CHECKING:
 
 # Follow-up issues filed for one report at most.
 MAX_PER_ISSUE = 5
+# Passes a request whose write fails is tried on.
+MAX_TRIES = 3
+DONE = ("executed", "exists", "unattached", "refused")
+_ORDER = {"off": 0, "dry-run": 1, "live": 2}
 
 
-def leftovers(issue: Issue) -> list[str]:
-    """The requests of issue `issue`'s triage other than its `primary`, when
-    its fix pull request merged and they are not yet filed for it."""
+def mode_for(issue: Issue) -> str:
+    """The stricter of the public loop's mode for `issue` and
+    `settings.issue_subissues`."""
+    public = settings.issue_fix_public()
+    if public == "off" or not public_loop.in_scope(issue):
+        return "off"
+    return min(public_loop.issue_mode(issue, public), settings.issue_subissues(),
+               key=_ORDER.__getitem__)
+
+
+def _key(request: str) -> str:
+    return hashlib.sha256(request.encode()).hexdigest()[:10]
+
+
+def leftovers(issue: Issue, mode: str) -> list[str]:
+    """The requests of issue `issue`'s triage other than its `primary` still to
+    file under `mode`, once its fix pull request merged."""
     fu = issue.fix_followup or {}
     tri = issue.fix_triage or {}
-    meta = issue.raw.get("meta") or {}
-    if (fu.get("state") != "done" or fu.get("closed_as") != "merged"
-            or (fu.get("subissues") or {}).get("pr") == fu.get("pr")
+    if (mode == "off" or fu.get("state") != "done" or fu.get("closed_as") != "merged"
             or not tri.get("primary")
-            or gates.priority_author(meta.get("author"), meta.get("author_association"))):
+            or gates.priority_author(issue.author, issue.author_association)):
         return []
-    return [r for r in tri.get("requests") or [] if r != tri["primary"]][:MAX_PER_ISSUE]
+    rec = fu.get("subissues") or {}
+    if rec.get("pr") != fu.get("pr"):
+        rec = {}
+    if mode == "dry-run" and rec.get("dry"):
+        return []
+    seen = rec.get("requests") or {}
+    rest = [r for r in tri.get("requests") or [] if r != tri["primary"]][:MAX_PER_ISSUE]
+    return [r for r in rest if (s := seen.get(_key(r)) or {}).get("status") not in DONE
+            and int(s.get("tries") or 0) < MAX_TRIES]
 
 
 def file_for(store: IssueStore, issue: Issue, *, mode: str) -> bool:
@@ -49,43 +78,51 @@ def file_for(store: IssueStore, issue: Issue, *, mode: str) -> bool:
     dry-run noted, anything."""
     from prospector_app.backend import executor
 
-    rest = leftovers(issue)
+    rest = leftovers(issue, mode)
     if not rest:
         return False
     n, fu = issue.number, dict(issue.fix_followup or {})
     pr = int(fu["pr"])
-    author = str((issue.raw.get("meta") or {}).get("author") or "")
-    filed: list[dict] = []
-    for i, request in enumerate(rest):
-        key = f"subissue-{pr}-{i + 1}"
-        body = public_comments.subissue_body(n, key, author, pr, request,
-                                             [o for o in rest if o != request])
-        if public_comments.problems(body):
-            filed.append({"request": request[:300], "status": "refused", "number": None})
-            continue
-        res = executor.file_subissue(n, public_comments.subissue_title(request), body,
-                                     marker=public_comments.marker(n, key),
-                                     dry_run=mode != "live")
-        filed.append({"request": request[:300], "status": res.get("status"),
-                      "number": res.get("number")})
-    if mode != "live":
+    held: dict = fu.get("subissues") or {}
+    rec: dict = {**held, "pr": pr} if held.get("pr") == pr else {"pr": pr}
+    if mode == "dry-run":
         store.edit_issue(n).append_fix_thread({
             "at": storekit.now(), "by": "subissues", "kind": "note",
             "text": "Dry run: would file " + "; ".join(
                 f"\"{public_comments.subissue_title(r)}\"" for r in rest)
                     + f" as sub-issues, after #{pr} merged."})
-        return True
-    if all(f["status"] in ("executed", "exists") for f in filed):
-        fu["subissues"] = {"pr": pr, "at": storekit.now(), "filed": filed}
+        fu["subissues"] = {**rec, "dry": True}
         store.set_issue_section(n, "fix_followup", fu)
+        return True
+    seen: dict[str, dict] = dict(rec.get("requests") or {})
+    others = [r for r in (issue.fix_triage or {}).get("requests") or []
+              if r != (issue.fix_triage or {}).get("primary")]
+    for request in rest:
+        key = _key(request)
+        marker_key = f"subissue-{pr}-{key}"
+        title = public_comments.subissue_title(request)
+        body = public_comments.subissue_body(n, marker_key, issue.author or "", pr, request,
+                                             [o for o in others if o != request])
+        if public_comments.problems(body) or public_comments.problems(title):
+            res: dict = {"status": "refused"}
+        else:
+            res = executor.file_subissue(n, title, body,
+                                         marker=public_comments.marker(n, marker_key),
+                                         dry_run=False)
+        prior = seen.get(key) or {}
+        seen[key] = {"request": request[:300], "status": res.get("status"),
+                     "number": res.get("number"),
+                     "tries": int(prior.get("tries") or 0) + 1}
+    fu["subissues"] = {**rec, "at": storekit.now(), "requests": seen}
+    store.set_issue_section(n, "fix_followup", fu)
     return True
 
 
-def sweep(store: IssueStore, *, mode: str | None = None) -> int:
+def sweep(store: IssueStore) -> int:
     """`file_for` on every issue whose fix merged with requests left. Returns
     how many it acted on."""
-    mode = mode or settings.issue_subissues()
-    if mode == "off":
+    if settings.issue_subissues() == "off":
         return 0
     return sum(file_for(store, issue, mode=mode)
-               for issue in store.fix_issues().values() if leftovers(issue))
+               for issue in store.fix_issues().values()
+               if leftovers(issue, mode := mode_for(issue)))
