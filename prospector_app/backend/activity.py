@@ -77,7 +77,8 @@ KINDS = ("merge", "close", "comment", "review", "line-comment", "review-retrigge
          "verify-approve", "pr-edit",
          "resubmit", "pr-replace", "reopen", "undo", "handoff", "reconcile",
          "issue-close", "issue-reopen", "issue-comment", "alert-dismiss", "issue-propose",
-         "issue-question", "issue-fix-label", "issue-fix-comment", "issue-fix-rerun", "issue-fix")
+         "issue-question", "issue-fix-label", "issue-fix-comment", "issue-fix-rerun", "issue-fix",
+         "issue-file")
 
 # The kinds that post text on a PR as the bot — the dashboard's "comments" tally.
 COMMENT_KINDS = frozenset({"comment", "review", "line-comment", "review-retrigger",
@@ -201,6 +202,7 @@ _VERB = {
     "issue-comment": "commented", "alert-dismiss": "dismissed the alert",
     "issue-question": "asked a question", "issue-fix-label": "labelled",
     "issue-fix-comment": "commented", "issue-fix-rerun": "re-ran CI",
+    "issue-file": "filed a follow-up issue for",
 }
 
 

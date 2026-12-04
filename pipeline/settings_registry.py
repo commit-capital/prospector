@@ -78,6 +78,10 @@ SETTINGS: tuple[Setting, ...] = (
             "replies on GitHub (a failed attempt shows nothing): live, dry-run (notes "
             "only), or off.", editable=True,
             choices=("live", "dry-run", "off")),
+    Setting("TRIAGE_ISSUE_SUBISSUES", "behavior", "choice", "File follow-up issues", "dry-run",
+            "Once an issue-fix pull request for one of a report's several requests merges, "
+            "file each other request as a sub-issue of the report: live, dry-run (notes "
+            "only), or off.", editable=True, choices=("live", "dry-run", "off")),
     Setting("TRIAGE_ISSUE_FIX_PUBLIC_SCOPE", "behavior", "choice",
             "Issues fixed on GitHub", "maintainers",
             "Which issues the GitHub loop serves: the ones maintainers filed, all, or "

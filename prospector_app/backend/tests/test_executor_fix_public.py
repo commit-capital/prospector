@@ -186,3 +186,45 @@ def test_a_failed_unattended_close_is_an_error_and_not_reflected(closing):
     res = _auto_close()
     assert res["status"] == "error" and res["detail"].startswith("close failed")
     assert "reflected" not in closing
+
+
+# --- the follow-up issue --------------------------------------------------------
+
+@pytest.fixture
+def filing(gh, monkeypatch):
+    state: dict = {"runs": [], "subs": [], "linked": 0}
+
+    def subissue_bot_run(parent, title, body):
+        state["runs"].append((parent, title, body))
+        made = subprocess.CompletedProcess([], 0, json.dumps({"id": 1, "number": 55}), "")
+        return made, subprocess.CompletedProcess([], state["linked"], "", "HTTP 422")
+
+    monkeypatch.setattr(safety_guard, "subissue_bot_run", subissue_bot_run)
+    monkeypatch.setattr("pipeline.gh.gh_list", lambda path, **kw: state["subs"])
+    monkeypatch.setattr("pipeline.bot_token.get", lambda: "tok")
+    return state
+
+
+def test_a_follow_up_issue_is_filed_once_under_its_parent(gh, filing):
+    res = executor.file_subissue(7, "x should be 2", "Split from #7\n<!-- m -->",
+                                 marker="<!-- m -->", dry_run=False)
+    assert res["status"] == "executed" and res["number"] == 55
+    assert filing["runs"] == [(7, "x should be 2", "Split from #7\n<!-- m -->")]
+    filing["subs"].append({"number": 55, "body": "Split from #7\n<!-- m -->"})
+    again = executor.file_subissue(7, "x should be 2", "Split from #7\n<!-- m -->",
+                                   marker="<!-- m -->", dry_run=False)
+    assert again["status"] == "exists" and again["number"] == 55 and len(filing["runs"]) == 1
+    assert {e[0] for e in gh["events"]} == {"issue-file"}
+
+
+def test_a_follow_up_issue_that_cannot_be_attached_is_an_error(gh, filing):
+    filing["linked"] = 1
+    res = executor.file_subissue(7, "t", "Split from #7\n<!-- m -->", marker="<!-- m -->",
+                                 dry_run=False)
+    assert res["status"] == "error" and "could not attach" in res["detail"]
+
+
+def test_a_follow_up_issue_on_a_dry_run_files_nothing(gh, filing):
+    res = executor.file_subissue(7, "t", "Split from #7\n<!-- m -->", marker="<!-- m -->",
+                                 dry_run=True)
+    assert res["status"] == "dry-run" and filing["runs"] == []

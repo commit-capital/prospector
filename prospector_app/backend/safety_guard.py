@@ -15,7 +15,8 @@ Upstream writes go out only through the sanctioned bot paths below —
 (validated embedded-agent edits / comments / issue writes / workflow reruns),
 `alert_bot_run` (alert dismissals), `propose_bot_run` (an issue-fix pull request
 opened from the push user's lane branch), `replace_bot_run` (a pull request
-replacing one on an unwritable fork), and `bot_merge_run` (squash-merge).
+replacing one on an unwritable fork), `subissue_bot_run` (a follow-up issue
+filed under the issue it came from), and `bot_merge_run` (squash-merge).
 Each fetches the bot's installation token (`pipeline.bot_token`) as it runs,
 refuses without one, requires a server checkout compatible with the shared
 store, and injects the token via GH_TOKEN for that one subprocess.
@@ -337,6 +338,51 @@ def close_bot_run(number: int, reason: str, *, timeout: int = 60) -> subprocess.
             "--input", "-"]
     return _run_as_bot("close an issue", argv, timeout=timeout,
                        input=json.dumps({"state": "closed", "state_reason": reason}))
+
+
+# The longest title GitHub keeps, and the most body a follow-up issue carries.
+SUBISSUE_TITLE_MAX = 256
+SUBISSUE_BODY_MAX = 8000
+
+
+def assert_subissue_write(parent: int, title: str, body: str) -> None:
+    """Hold a follow-up issue (`issue_triage.subissues`) to one shape: a title
+    and a body that names its `parent` issue, filed under that parent."""
+    if not isinstance(parent, int) or isinstance(parent, bool) or parent < 1:
+        raise WriteAttemptBlocked(f"a follow-up issue names its parent issue, not {parent!r}")
+    if not isinstance(title, str) or not title.strip() or len(title) > SUBISSUE_TITLE_MAX:
+        raise WriteAttemptBlocked("a follow-up issue has a title of at most "
+                                  f"{SUBISSUE_TITLE_MAX} characters")
+    if not isinstance(body, str) or len(body) > SUBISSUE_BODY_MAX:
+        raise WriteAttemptBlocked(f"a follow-up issue's body is text of at most "
+                                  f"{SUBISSUE_BODY_MAX} characters")
+    if not re.search(rf"(?<![\w/])#{parent}\b", body):
+        raise WriteAttemptBlocked(f"a follow-up issue's body links its parent #{parent}")
+
+
+def subissue_bot_run(parent: int, title: str, body: str, *,
+                     timeout: int = 60) -> tuple[subprocess.CompletedProcess,
+                                                 subprocess.CompletedProcess | None]:
+    """File a follow-up issue on TRIAGE_REPO as the configured bot and attach it
+    as a sub-issue of `parent`. The commands are built here from the checked
+    arguments: one POST of a title and body to the issues endpoint, then one
+    POST of the new issue's id to the parent's sub-issues. The second result is
+    None when the first failed."""
+    assert_subissue_write(parent, title, body)
+    repo = settings.repo()
+    made = _run_as_bot("file a follow-up issue",
+                       ["gh", "api", "--method", "POST", f"repos/{repo}/issues", "--input", "-"],
+                       input=json.dumps({"title": title, "body": body}), timeout=timeout)
+    if made.returncode != 0:
+        return made, None
+    sub_id = (json.loads(made.stdout or "{}") or {}).get("id")
+    if not isinstance(sub_id, int):
+        return made, None
+    linked = _run_as_bot("attach a sub-issue",
+                         ["gh", "api", "--method", "POST",
+                          f"repos/{repo}/issues/{parent}/sub_issues", "--input", "-"],
+                         input=json.dumps({"sub_issue_id": sub_id}), timeout=timeout)
+    return made, linked
 
 
 _MERGE_RE = re.compile(r"^gh\s+pr\s+merge\s+\d+\b")

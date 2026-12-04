@@ -285,12 +285,12 @@ def test_get_issue(tmp_path, monkeypatch):
 def test_an_issue_below_the_report_bar_shows_what_its_author_was_asked(tmp_path, monkeypatch):
     st = _seed(tmp_path, monkeypatch)
     st.edit_issue(10).record_fix_triage({
-        "verdict": "ask", "kind": "defect", "asked": "posted", "reason": "two asks",
-        "gaps": [{"kind": "several-asks", "ask": "File the flag request on its own"}]})
+        "verdict": "ask", "kind": "defect", "asked": "posted", "reason": "no version",
+        "gaps": [{"kind": "no-repro", "ask": "Which version shows it?"}]})
     row = issues.get_issue(10)
     assert row["disposition"] == "request-changes"
     tri = row["fix_triage"]
-    assert tri["gaps"][0]["kind"] == "several-asks" and tri["asked"] == "posted"
+    assert tri["gaps"][0]["kind"] == "no-repro" and tri["asked"] == "posted"
     assert tri["current"] is True
 
 

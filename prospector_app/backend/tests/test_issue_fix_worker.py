@@ -292,6 +292,13 @@ def test_the_hunter_hands_the_triage_s_approach_to_the_fix(hunting):
     assert "author: it is option B" in notes and "The cause is in x.ts" in notes
 
 
+def test_the_hunter_holds_a_report_of_several_requests_to_its_primary(hunting):
+    _triaged(hunting, 2, requests=["x should be 2", "add a flag"], primary="x should be 2")
+    assert issue_fix_worker.hunt(hunting) == 2
+    notes = hunting.load_issue(2).fix_request["notes"]
+    assert "Fix only this one: x should be 2" in notes and "add a flag" in notes
+
+
 def test_the_hunter_keeps_to_its_daily_budget(hunting, monkeypatch):
     monkeypatch.setenv("TRIAGE_ISSUE_FIX_HUNT_BUDGET", "1")
     assert issue_fix_worker.hunt(hunting) == 2
@@ -488,6 +495,12 @@ def test_an_ask_posts_its_question_and_counts_it(hunting, triaging):
     issue_fix_worker.triage(hunting, 1)
     tri = hunting.load_issue(2).fix_triage
     assert triaging["asked"] == [2] and tri["asked"] == "posted" and tri["asks"] == 1
+
+
+def test_a_go_withdraws_an_earlier_split_ask_and_books_it(hunting, triaging, monkeypatch):
+    monkeypatch.setattr(public_loop, "withdraw_split", lambda issue, record: "posted")
+    issue_fix_worker.triage(hunting, 1)
+    assert hunting.load_issue(2).fix_triage["split_withdrawn"] == "posted"
 
 
 def test_a_triage_that_cannot_finish_rests_the_issue(hunting, triaging):

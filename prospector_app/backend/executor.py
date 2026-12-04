@@ -1555,6 +1555,45 @@ def post_fix_comment(number: int, body: str, *, marker: str, issue: int, comment
                       attempt=attempt, failure="posting the comment failed unexpectedly")
 
 
+def _subissue_with(parent: int, marker: str) -> int | None:
+    """The number of the sub-issue of `parent` whose body ends in `marker`, or
+    None. Raises when GitHub does not answer."""
+    subs = gh.gh_list(f"repos/{settings.repo()}/issues/{int(parent)}/sub_issues?per_page=100",
+                      paginate=True)
+    if subs is None:
+        raise RuntimeError(f"the sub-issues of #{parent} could not be read")
+    return next((int(s["number"]) for s in subs
+                 if (s.get("body") or "").rstrip().endswith(marker)), None)
+
+
+def file_subissue(parent: int, title: str, body: str, *, marker: str,
+                  dry_run: bool = True) -> dict:
+    """File a follow-up issue as the bot and attach it as a sub-issue of
+    `parent` (`safety_guard.subissue_bot_run`), unless one carrying `marker`
+    is already there. With no token every run is a dry-run. Logged to
+    Activity."""
+    base: dict = {"issue": int(parent), "action": "FILE_SUBISSUE", "title": title[:200]}
+
+    def attempt() -> dict[str, object]:
+        if (have := _subissue_with(parent, marker)) is not None:
+            return {"status": "exists", "number": have,
+                    "detail": f"#{have} is already filed under #{parent}"}
+        made, linked = safety_guard.subissue_bot_run(parent, title, body)
+        if made.returncode != 0:
+            return {"status": "error", "detail": _gh_api_error(made) or f"gh exited {made.returncode}"}
+        number = (json.loads(made.stdout or "{}") or {}).get("number")
+        if linked is None or linked.returncode != 0:
+            why = (_gh_api_error(linked) if linked else None) or "no issue id came back"
+            return {"status": "error", "number": number,
+                    "detail": f"filed #{number} but could not attach it under #{parent}: {why}"}
+        return {"status": "executed", "number": number,
+                "detail": f"filed #{number} under #{parent}"}
+
+    return _bot_write("issue-file", base, dry_run=dry_run,
+                      preview=f"would file \"{title[:120]}\" under #{parent}",
+                      attempt=attempt, failure="filing the follow-up issue failed unexpectedly")
+
+
 UNANSWERED = "GitHub did not answer"
 
 
