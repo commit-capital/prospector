@@ -7,7 +7,9 @@ the issue-analysis backlog.
 """
 from __future__ import annotations
 
+import itertools
 import statistics
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -39,10 +41,12 @@ PHASE_LEDGER: dict[str, tuple[str, ...]] = {
     "threat-scan": ("threat-scan", "threat-scan:heads"),
 }
 
-# How many of the most recent samples an estimate averages over — recent
-# enough to track a changed model/prompt/machine, many enough to smooth out
-# one slow or lucky run.
-_ESTIMATE_SAMPLES = 8
+# How many of the most recent samples an estimate reads: few enough to follow
+# a changed pipeline, model or machine within two runs, enough for the middle
+# one to ignore a single slow or lucky run.
+_ESTIMATE_SAMPLES = 3
+# The threat-scan estimate fits two rates to its sweeps, so it reads more.
+_SWEEP_SAMPLES = 8
 
 # Ledger phases whose records mix sweeps over every open PR with targeted
 # reruns over a few (`threat_scan.py --only`, run by a reingest or a cluster
@@ -80,43 +84,41 @@ def _elapsed_seconds(started: str | None, finished: str | None) -> float | None:
     return seconds if seconds > 0 else None
 
 
+def _typical(recent: Iterable[float]) -> float | None:
+    """The middle of the first _ESTIMATE_SAMPLES values of `recent` (the higher
+    of two), so always one of them; None when it yields none."""
+    values = list(itertools.islice(recent, _ESTIMATE_SAMPLES))
+    return statistics.median_high(values) if values else None
+
+
 def _seconds_per_unit(records: list[storekit.RunRecord], phase: str, count_key: str) -> float | None:
-    """Average seconds-per-unit for `phase`, over the most recent runs that
+    """Typical seconds-per-unit for `phase`, over its most recent runs that
     recorded a real elapsed duration alongside a positive `stats.<count_key>`
-    (a run stamped `started == finished`, or missing the count, is skipped —
-    it carries no rate information). None until at least one usable sample
-    exists."""
-    rates: list[float] = []
-    for rec in reversed(records):
-        if not isinstance(rec, storekit.PhaseRun) or rec.phase != phase:
-            continue
-        seconds = _elapsed_seconds(rec.started, rec.finished)
-        if seconds is None:
-            continue
-        n = rec.raw.get("stats", {}).get(count_key)
-        if not isinstance(n, int) or n <= 0:
-            continue
-        rates.append(seconds / n)
-        if len(rates) >= _ESTIMATE_SAMPLES:
-            break
-    return sum(rates) / len(rates) if rates else None
+    (a run stamped `started == finished`, or missing the count, carries no
+    rate information)."""
+    def rates() -> Iterator[float]:
+        for rec in reversed(records):
+            if not isinstance(rec, storekit.PhaseRun) or rec.phase != phase:
+                continue
+            seconds = _elapsed_seconds(rec.started, rec.finished)
+            n = rec.raw.get("stats", {}).get(count_key)
+            if seconds is not None and isinstance(n, int) and n > 0:
+                yield seconds / n
+    return _typical(rates())
 
 
-def _seconds_per_run(records: list[storekit.RunRecord], phase: str) -> float | None:
-    """Average whole-run duration for `phase`, over the most recent runs with a
-    real elapsed duration — for phases with no per-unit count to divide by
-    (e.g. ingest always processes the whole open-PR set)."""
-    durations: list[float] = []
-    for rec in reversed(records):
-        if not isinstance(rec, storekit.PhaseRun) or rec.phase != phase:
-            continue
-        seconds = _elapsed_seconds(rec.started, rec.finished)
-        if seconds is None:
-            continue
-        durations.append(seconds)
-        if len(durations) >= _ESTIMATE_SAMPLES:
-            break
-    return sum(durations) / len(durations) if durations else None
+def _ledger_seconds(records: list[storekit.RunRecord], phases: tuple[str, ...],
+                    open_prs: int) -> float | None:
+    """Typical duration of a whole run over `phases`: each phase's typical
+    timed sweep, summed. None while any phase has no timed sweep."""
+    def sweeps(phase: str) -> Iterator[float]:
+        for rec in reversed(records):
+            if isinstance(rec, storekit.PhaseRun) and rec.phase == phase and _is_sweep(rec, open_prs):
+                seconds = _elapsed_seconds(rec.started, rec.finished)
+                if seconds is not None:
+                    yield seconds
+    per_phase = [_typical(sweeps(phase)) for phase in phases]
+    return None if None in per_phase else sum(s for s in per_phase if s is not None)
 
 
 def _is_sweep(rec: storekit.PhaseRun, open_prs: int) -> bool:
@@ -154,9 +156,9 @@ def _threat_scan_seconds(records: list[storekit.RunRecord], open_prs: int,
         scanned = _count_stat(rec, "scanned")
         fetched = _count_stat(rec, "fetched") + _count_stat(rec, "fetch_failed")
         if fetched:
-            if len(fetching) < _ESTIMATE_SAMPLES:
+            if len(fetching) < _SWEEP_SAMPLES:
                 fetching.append((seconds, scanned, fetched))
-        elif len(plain) < _ESTIMATE_SAMPLES:
+        elif len(plain) < _SWEEP_SAMPLES:
             plain.append(seconds / scanned)
     per_pr = statistics.median(plain) if plain else None
     if not to_fetch:
@@ -184,10 +186,10 @@ def _ledger_records(name: str) -> list[storekit.RunRecord]:
     return alert_data.runs()
 
 
-def _job_history(kind: str) -> tuple[float, float | None, str] | None:
-    """The mean duration of this machine's most recent successful runs of job
-    `kind`, the mean count they were given (None for a job without one), and
-    when the newest of them finished; None when it has none."""
+def _job_history(kind: str) -> tuple[float, int | None, str] | None:
+    """The typical one of this machine's most recent successful runs of job
+    `kind`, as its duration and the count it was given (None for a job without
+    one), with when the newest of them finished; None when it has none."""
     from prospector_app.backend import jobs
     samples: list[tuple[float, int | None, str]] = []
     for job in sorted(jobs.JOBS.values(), key=lambda j: j["id"], reverse=True):
@@ -198,31 +200,40 @@ def _job_history(kind: str) -> tuple[float, float | None, str] | None:
             samples.append((seconds, job["count"], job["finished"]))
         if len(samples) == _ESTIMATE_SAMPLES:
             break
-    if not samples:
+    typical = _typical(seconds for seconds, _, _ in samples)
+    if typical is None:
         return None
-    counts = [c for _, c, _ in samples if c is not None]
-    return (sum(s for s, _, _ in samples) / len(samples),
-            sum(counts) / len(counts) if counts else None,
-            samples[0][2])
+    return typical, next(count for seconds, count, _ in samples if seconds == typical), samples[0][2]
+
+
+def _job_seconds(kind: str, records: list[storekit.RunRecord],
+                 open_prs: int = 0) -> tuple[float | None, int | None]:
+    """How long a run of job `kind` typically takes, and the count that run
+    was given: from `_job_history`, else from `records`, the job's ledger."""
+    from prospector_app.backend import jobs
+    history = _job_history(kind)
+    if history is not None:
+        return history[:2]
+    ledger = jobs.JOB_SPECS[kind].get("ledger")
+    return (_ledger_seconds(records, ledger[1], open_prs) if ledger else None), None
 
 
 def job_runtimes() -> dict[str, dict[str, str | float | None]]:
     """Per Control-tab job kind: when it last ran and how long a whole run
-    typically takes. The duration is the mean of this machine's recent
-    successful runs of the job, with `typical_count` the mean count they were
-    given; without any, a job with a ledger mapping reads it from the ledger —
-    each phase's mean over its recent timed records, summed over the job's
-    phases — and it is None while any phase has no timed record. A phase in
-    _SWEEP_STAT reads only its sweeps, for both the stamp and the duration.
+    typically takes. The duration is that of the typical one of this machine's
+    recent successful runs of the job, with `typical_count` the count that run
+    was given; without any, a job with a ledger mapping reads the ledger
+    (`_job_seconds`). A phase in _SWEEP_STAT reads only its sweeps, for
+    both the stamp and the duration.
     `failed_job` and `failed_at` name this machine's newest run of the job
     when it failed since `last_run`. A job with none of these is left out."""
     from prospector_app.backend import jobs
     ledgers: dict[str, list[storekit.RunRecord]] = {}
     out: dict[str, dict[str, str | float | None]] = {}
     for kind, spec in jobs.JOB_SPECS.items():
-        history = _job_history(kind)
         ledger = spec.get("ledger")
         if ledger is None:
+            history = _job_history(kind)
             if history is not None:
                 out[kind] = {"last_run": history[2], "typical_seconds": history[0],
                              "typical_count": history[1]}
@@ -232,25 +243,11 @@ def job_runtimes() -> dict[str, dict[str, str | float | None]]:
             ledgers[name] = _ledger_records(name)
         records = ledgers[name]
         open_prs = _open_prs() if any(phase in _SWEEP_STAT for phase in phases) else 0
-        last: str | None = None
-        durations: dict[str, list[float]] = {phase: [] for phase in phases}
-        for rec in reversed(records):
-            if not isinstance(rec, storekit.PhaseRun) or rec.phase not in phases:
-                continue
-            if not _is_sweep(rec, open_prs):
-                continue
-            finished = rec.finished or rec.started
-            if finished and (last is None or finished > last):
-                last = finished
-            seconds = _elapsed_seconds(rec.started, rec.finished)
-            if seconds is not None and len(durations[rec.phase]) < _ESTIMATE_SAMPLES:
-                durations[rec.phase].append(seconds)
-        if history is not None:
-            typical, count = history[0], history[1]
-        else:
-            typical = (sum(sum(d) / len(d) for d in durations.values())
-                       if all(durations.values()) else None)
-            count = None
+        stamps = [rec.finished or rec.started for rec in records
+                  if isinstance(rec, storekit.PhaseRun) and rec.phase in phases
+                  and _is_sweep(rec, open_prs)]
+        last = max((stamp for stamp in stamps if stamp), default=None)
+        typical, count = _job_seconds(kind, records, open_prs)
         out[kind] = {"last_run": last, "typical_seconds": typical, "typical_count": count}
     for kind, job in _failed_jobs(out).items():
         out.setdefault(kind, {"last_run": None, "typical_seconds": None,
@@ -378,13 +375,13 @@ def status() -> dict:
         "phases": phases,
         "coverage": coverage,
         "issue_coverage": _issue_coverage(),
-        # Rough durations from recent history: a whole ingest, a whole threat
+        # Rough durations from recent history: the Ingest job, a whole threat
         # scan over this machine's open PRs and diff fetches, and per-unit
         # rates for the Control tab to project onto however many clusters or
         # issues a job is about to run over. None where the history holds no
         # timed run to sample from.
         "estimates": {
-            "ingest_seconds": _seconds_per_run(pr_runs, "ingest"),
+            "ingest_seconds": _job_seconds("ingest", pr_runs)[0],
             "threat_scan_seconds": _threat_scan_seconds(
                 pr_runs, coverage["total"], coverage["threat"]["diff_uncached_here"]),
             "analyze_clusters_seconds_per_cluster": _seconds_per_unit(pr_runs, "analyze:commit", "attempted"),
