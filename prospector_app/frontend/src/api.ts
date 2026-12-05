@@ -2971,8 +2971,8 @@ interface IssueCoverage {
   pending_analysis: number;
 }
 
-/** Rough durations (seconds) from recent runs-ledger history: whole runs for
- *  ingest and the threat scan (projected onto this machine's open PRs and the
+/** Rough durations (seconds) from recent history: the Ingest job's typical
+ *  run, a whole threat scan (projected onto this machine's open PRs and the
  *  diffs it fetches), per unit for the rest; null where the history holds
  *  nothing to project from. */
 interface PipelineEstimates {
@@ -3201,7 +3201,7 @@ export interface JobRuntime {
   /** Typical whole-run duration — this machine's recent successful runs of the
    *  job, else its ledger phases' history — or null. */
   typical_seconds: number | null;
-  /** For a count job timed from its own runs: the mean count they were given. */
+  /** For a count job timed from its own runs: the count its typical run was given. */
   typical_count: number | null;
   /** This machine's newest run of the job and when it ended, when it failed since `last_run`. */
   failed_job?: number;

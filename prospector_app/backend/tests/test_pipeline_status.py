@@ -196,16 +196,14 @@ def test_apply_verdicts_stamps_analyze_last_run(tmp_path, monkeypatch):
     assert "analyze" in pipeline_status._last_runs(st.runs())
 
 
-def test_seconds_per_unit_averages_recent_samples():
+def test_seconds_per_unit_follows_the_recent_runs():
     records = [storekit.parse_run(d) for d in [
-        {"phase": "threat-scan", "started": "2026-07-01T10:00:00+00:00",
-         "finished": "2026-07-01T10:00:10+00:00", "stats": {"scanned": 10}},
-        {"phase": "threat-scan", "started": "2026-07-02T10:00:00+00:00",
-         "finished": "2026-07-02T10:00:20+00:00", "stats": {"scanned": 10}},
+        {"phase": "threat-scan", "started": f"2026-07-{day:02d}T10:00:00+00:00",
+         "finished": f"2026-07-{day:02d}T10:00:{seconds}+00:00", "stats": {"scanned": 10}}
+        for day, seconds in enumerate((50, 50, 50, 10, 40, 20), 1)
     ]]
 
-    rate = pipeline_status._seconds_per_unit(records, "threat-scan", "scanned")
-    assert rate == 1.5  # (1.0 + 2.0) / 2 seconds/PR
+    assert pipeline_status._seconds_per_unit(records, "threat-scan", "scanned") == 2.0
 
 
 def test_seconds_per_unit_skips_zero_duration_and_missing_count():
@@ -223,17 +221,6 @@ def test_seconds_per_unit_skips_zero_duration_and_missing_count():
 
 def test_seconds_per_unit_none_when_phase_never_ran():
     assert pipeline_status._seconds_per_unit([], "threat-scan", "scanned") is None
-
-
-def test_seconds_per_run_averages_whole_run_durations():
-    records = [storekit.parse_run(d) for d in [
-        {"phase": "ingest", "started": "2026-07-01T10:00:00+00:00",
-         "finished": "2026-07-01T10:00:04+00:00"},
-        {"phase": "ingest", "started": "2026-07-02T10:00:00+00:00",
-         "finished": "2026-07-02T10:00:06+00:00"},
-    ]]
-
-    assert pipeline_status._seconds_per_run(records, "ingest") == 5.0
 
 
 def _scan(seconds: int, *, scanned: int, fetched: int | None = None, failed: int = 0,
@@ -312,7 +299,7 @@ def test_the_threat_scan_job_reads_its_sweeps_alone(monkeypatch, tmp_path):
 
 def test_job_runtimes_reads_each_jobs_ledger_phases(monkeypatch, tmp_path):
     """Each job kind with a ledger mapping reports its phases' latest run and
-    the typical whole-run duration averaged over recent runs."""
+    the typical whole-run duration of its recent runs."""
     from prospector_app.backend import alert_data, data, issues
     monkeypatch.setattr(issues, "STORE_ROOT", tmp_path)
     monkeypatch.setattr(data, "prs", lambda: {})
@@ -334,7 +321,7 @@ def test_job_runtimes_reads_each_jobs_ledger_phases(monkeypatch, tmp_path):
     runtimes = pipeline_status.job_runtimes()
 
     assert runtimes["ingest"] == {"last_run": "2026-07-02T10:00:06+00:00",
-                                  "typical_seconds": 5.0, "typical_count": None}
+                                  "typical_seconds": 6.0, "typical_count": None}
     assert runtimes["verify-pr"] == {"last_run": "2026-07-03T10:02:00+00:00",
                                      "typical_seconds": 120.0, "typical_count": None}
     # A multi-phase ledger reads as the latest of any of its phases, and has no
@@ -370,7 +357,7 @@ def test_a_multi_phase_job_takes_the_sum_of_its_phases(monkeypatch, tmp_path):
 def test_the_jobs_own_recent_runs_override_the_ledger(monkeypatch, tmp_path):
     from prospector_app.backend import jobs
     _sweep_ledger(monkeypatch, tmp_path)
-    for minutes, count in ((6, 12), (10, 20)):
+    for minutes, count in ((50, 90), (55, 95), (6, 12), (20, 40), (10, 20)):
         job = jobs.start_job("security-sweep", count=count)
         job.update(status="done", started="2026-07-05T10:00:00",
                    finished=f"2026-07-05T10:{minutes:02d}:00")
@@ -378,7 +365,22 @@ def test_the_jobs_own_recent_runs_override_the_ledger(monkeypatch, tmp_path):
     failed.update(status="failed", started="2026-07-05T10:00:00",
                   finished="2026-07-05T11:00:00")
     sweep = pipeline_status.job_runtimes()["security-sweep"]
-    assert (sweep["typical_seconds"], sweep["typical_count"]) == (480.0, 16.0)
+    assert (sweep["typical_seconds"], sweep["typical_count"]) == (600.0, 20)
+
+
+def test_the_ingest_estimate_is_the_ingest_jobs_typical_run(monkeypatch, tmp_path):
+    from prospector_app.backend import data, issues, jobs
+    monkeypatch.setattr(issues, "STORE_ROOT", tmp_path)
+    monkeypatch.setattr(data, "prs", lambda: {})
+    monkeypatch.setattr(data, "runs", lambda: [storekit.parse_run(
+        {"phase": "ingest", "started": "2026-07-01T10:00:00+00:00",
+         "finished": "2026-07-01T10:08:00+00:00"})])
+    assert pipeline_status.status()["estimates"]["ingest_seconds"] == 480.0
+
+    job = jobs.start_job("ingest")
+    job.update(status="done", started="2026-07-05T10:00:00+00:00",
+               finished="2026-07-05T10:13:00+00:00")
+    assert pipeline_status.status()["estimates"]["ingest_seconds"] == 780.0
 
 
 def test_a_job_without_a_ledger_reads_its_own_runs(monkeypatch, tmp_path):
