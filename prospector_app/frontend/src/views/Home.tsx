@@ -89,9 +89,10 @@ function SamplePR({ r, rowAction, onActionDone, reason, cameBack }: {
 // head inside a track column, to its right on the full-width backstop. `count`
 // is null until the counts poll lands; `sample` is null until the sample query
 // (started once the counts land) resolves.
-function HomeCardRow({ card, count, sample, breakdown, onActionDone }: {
+function HomeCardRow({ card, count, failed, sample, breakdown, onActionDone }: {
   card: HomeCard;
   count: number | null;
+  failed: boolean;
   sample: QueryResult | null;
   breakdown: { label: string; href: string; count: number | null; hint?: string }[];
   onActionDone: () => void;
@@ -102,8 +103,8 @@ function HomeCardRow({ card, count, sample, breakdown, onActionDone }: {
     <div className={"act-card home-card" + (card.lead ? " act-card-lead" : "")
       + (card.alert ? " home-card-alert" : "")}>
       <Link to={href} className="home-card-head act-card-clickable" title="Open these PRs in the PR Explorer">
-        <div className={"act-card-n" + (total === null ? " home-count-loading" : "")}>
-          {total ?? "…"}
+        <div className={"act-card-n" + (total === null && !failed ? " home-count-loading" : "")}>
+          {total ?? (failed ? "?" : "…")}
         </div>
         <div className="home-card-text">
           <div className="act-card-l">{card.title}</div>
@@ -592,7 +593,7 @@ export default function Home() {
         hint: e.entry.hint,
       }));
     return (
-      <HomeCardRow key={card.key} card={card} count={counts ? counts[i] : null}
+      <HomeCardRow key={card.key} card={card} count={counts ? counts[i] : null} failed={err !== null}
         sample={samples ? samples[i] : null} breakdown={breakdown}
         onActionDone={() => setGeneration((g) => g + 1)} />
     );

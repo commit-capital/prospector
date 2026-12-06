@@ -57,7 +57,7 @@ export function DraftChip({ draft }: { draft?: boolean }) {
 export interface SafetyPR { pr: number; verdict: string; fresh?: boolean | null; title: string | null; gating?: boolean; findings: { severity: string; title: string }[] }
 
 export function SafetyChip({ v, findings }: { v: Safety; findings?: { severity: string; title: string }[] }) {
-  if (!v) return <Badge tone="grey" title="No safety verdict yet — run /diagnose-pr-cluster on its cluster.">no verdict</Badge>;
+  if (!v) return <Badge tone="grey" title="No safety verdict yet.">no verdict</Badge>;
   const tone: BadgeTone = { GREEN: "green" as const, YELLOW: "amber" as const, RED: "red" as const }[v];
   const tip = findings && findings.length
     ? `${v} — ${findings.length} finding(s):\n` + findings.map((f) => `• [${f.severity}] ${f.title}`).join("\n")
