@@ -900,7 +900,7 @@ function CoverageLine({ coverage }: { coverage: CoverageRecord }): ReactNode {
       <div className="muted small" style={{ marginTop: 8 }}>
         Coverage:{" "}
         <span className="chip chip-amber sm"
-          title="This machine could not run the measurement; booked to the design lane's worker health, not to this PR">
+          title="The worker could not run the measurement. This is a worker problem, not a problem with this PR.">
           worker fault
         </span>{" "}
         could not run on this machine, not this PR: {coverage.reason ?? ""}

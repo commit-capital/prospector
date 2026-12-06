@@ -162,7 +162,7 @@ function stepExtras(v: VerifyDetail, steps: VerifyStep[]): { byKey: Map<string, 
     put(["blind"], {
       tags: [
         blind.confidence && <span key="conf" className="muted small">· {blind.confidence} confidence</span>,
-        <span key="pre" className="chip chip-blue sm" title="This judgment was committed to the store before any container ran — the phase's integrity property. It cannot have been rationalized backward from a green result.">committed before any run</span>,
+        <span key="pre" className="chip chip-blue sm" title="This judgment was recorded before any container ran, so it could not have been adjusted to fit the result.">committed before any run</span>,
       ],
       details: [
         blind.claimed_symptom && <Field key="sym" label="Claimed symptom">{blind.claimed_symptom}</Field>,

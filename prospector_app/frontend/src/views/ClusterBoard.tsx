@@ -211,10 +211,10 @@ export default function ClusterBoard() {
             <th className={`sortable-th ${sort === "id" ? "sorted" : ""}`} title="Cluster ID — click to sort" onClick={() => clickSort("id")}>#{caret("id")}</th>
             <th className={`sortable-th ${sort === "root" ? "sorted" : ""}`} title="The root problem this cluster's PRs all address. Click the row to open it; click the header to sort A→Z." onClick={() => clickSort("root")}>Root problem{caret("root")}</th>
             <th className={`sortable-th ${sort === "prs" ? "sorted" : ""}`} title="Open PRs in this cluster (incl. drafts) — click to sort" onClick={() => clickSort("prs")}>PRs{caret("prs")}</th>
-            <th className={`sortable-th ${sort === "plan" ? "sorted" : ""}`} title="Per-PR dispositions from ANALYZE (merge / request-changes / close-* / needs-human). Click to sort: clusters routing the most PRs to merge first." onClick={() => clickSort("plan")}>Plan{caret("plan")}</th>
+            <th className={`sortable-th ${sort === "plan" ? "sorted" : ""}`} title="What the analysis recommends for each PR: merge, request changes, close, or needs a human. Click to sort: clusters routing the most PRs to merge first." onClick={() => clickSort("plan")}>Plan{caret("plan")}</th>
             <th className={`sortable-th ${sort === "pain" ? "sorted" : ""}`} title="Community Pain Score — aggregates linked-issue pain, PR comments, and PR reactions from real users. Higher = more community pressure. Click to sort: most painful first." onClick={() => clickSort("pain")}>Pain{caret("pain")}</th>
             <th className={`sortable-th ${sort === "security" ? "sorted" : ""}`} title="Security verdicts on the PRs routed to merge: 🟢 GREEN / 🟡 YELLOW / 🔴 RED / ❔ not yet reviewed. '—' = no PR routed to merge (nothing to gate). Click to sort: all-GREEN merge clusters first." onClick={() => clickSort("security")}>Security{caret("security")}</th>
-            <th className={`sortable-th ${sort === "state" ? "sorted" : ""}`} title="Derived live from the store via the gate policy — never stored, so never stale. Click to sort: ready first." onClick={() => clickSort("state")}>State{caret("state")}</th>
+            <th className={`sortable-th ${sort === "state" ? "sorted" : ""}`} title="Where the cluster stands now. Click to sort: ready first." onClick={() => clickSort("state")}>State{caret("state")}</th>
           </tr>
         </thead>
         <tbody>
