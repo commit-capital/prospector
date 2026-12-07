@@ -1824,7 +1824,7 @@ def activity_firehose(days: int = Query(30, le=400), all_time: bool = False,
     scope = activity.ActivityScope.from_selection(
         prs, pr_author=pr_author, operator=operator)
     scoped_prs = scope.prs(prs)
-    all_issues = [] if pr_author else issues_mod.list_issues()[0]
+    all_issues = {} if pr_author else issue_data.issues()
     events = scope.events(activity.all_events())
     start_date = None
     if all_time:
