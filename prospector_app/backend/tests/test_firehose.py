@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta, timezone
+from types import SimpleNamespace
 from prospector_app.backend import activity
 
 
@@ -24,10 +25,8 @@ def _pr(n: int, created_at: str, state: str = "open", title: str = "PR", author:
     return FakePr()
 
 
-def _issue(created_at: str, number: int = 1, state: str = "open",
-           updated_at: str | None = None) -> dict:
-    return {"number": number, "created_at": created_at, "title": "Issue", "state": state,
-            "updated_at": updated_at}
+def _issues(*rows: tuple[int, str, str, str | None]) -> dict[int, SimpleNamespace]:
+    return {n: SimpleNamespace(created_at=c, state=st, updated_at=u) for n, c, st, u in rows}
 
 
 # Fixed "today" for deterministic tests — use a date far enough back that
@@ -48,7 +47,7 @@ def test_firehose_pr_incoming_counted_by_created_at():
         3: _pr(3, f"{_days_ago(10)}T09:00:00Z"), # 10 days ago
         4: _pr(4, "2020-01-01T00:00:00Z"),        # way outside window
     }
-    stats = activity.firehose_stats(prs, [], n_days=30, events=[], today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats(prs, {}, n_days=30, events=[], today=_TODAY, tz=timezone.utc)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     two_days_ago = _days_ago(2)
     assert stats["pr_incoming"][day_idx[two_days_ago]] == 2
@@ -58,10 +57,8 @@ def test_firehose_pr_incoming_counted_by_created_at():
 
 
 def test_firehose_issue_incoming_counted():
-    issues = [
-        _issue(f"{_days_ago(1)}T08:00:00Z"),
-        _issue(f"{_days_ago(1)}T09:00:00Z"),
-    ]
+    issues = _issues((1, f"{_days_ago(1)}T08:00:00Z", "open", None),
+                     (2, f"{_days_ago(1)}T09:00:00Z", "open", None))
     stats = activity.firehose_stats({}, issues, n_days=30, events=[], today=_TODAY, tz=timezone.utc)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     assert stats["iss_incoming"][day_idx[_days_ago(1)]] == 2
@@ -97,13 +94,11 @@ def test_firehose_open_counts_date_a_close_by_the_later_of_ours_and_upstream():
         5: _pr(5, f"{_days_ago(20)}T10:00:00Z", state="merged",
                updated_at=f"{_days_ago(1)}T10:00:00Z"),
     }
-    issues = [
+    issues = _issues(
         # Closed by us 4 days ago; its updated_at is stale.
-        _issue(f"{_days_ago(20)}T10:00:00Z", number=7, state="closed",
-               updated_at=f"{_days_ago(10)}T10:00:00Z"),
-        _issue(f"{_days_ago(20)}T10:00:00Z", number=8, state="closed",
-               updated_at=f"{_days_ago(2)}T10:00:00Z"),
-    ]
+        (7, f"{_days_ago(20)}T10:00:00Z", "closed", f"{_days_ago(10)}T10:00:00Z"),
+        (8, f"{_days_ago(20)}T10:00:00Z", "closed", f"{_days_ago(2)}T10:00:00Z"),
+    )
     events = [
         _ev(f"{_days_ago(5)}T10:00:00Z", "close", pr=2),
         _ev(f"{_days_ago(8)}T10:00:00Z", "close", pr=4),
@@ -125,7 +120,7 @@ def test_firehose_triaged_from_events():
         _ev(f"{_days_ago(3)}T12:00:00+00:00", "comment", pr=102),  # not a triage action
         _ev(f"{_days_ago(3)}T13:00:00+00:00", "close", dry_run=True, pr=103),  # dry-run
     ]
-    stats = activity.firehose_stats({}, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats({}, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     three_ago = _days_ago(3)
     # Only close+merge land; comment and dry-run are excluded.
@@ -145,7 +140,7 @@ def test_firehose_merge_buckets_by_operator_local_day_not_utc():
     # 00:58 UTC on the 26th is 16:58 on the 25th in Pacific.
     events = [_ev("2026-06-26T00:58:43+00:00", "merge", pr=3800, status="merged")]
     stats = activity.firehose_stats(
-        {}, [], n_days=30, events=events, today=date(2026, 6, 25), tz=pacific)
+        {}, {}, n_days=30, events=events, today=date(2026, 6, 25), tz=pacific)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     # Bucketed under the local day (the 25th) — the window's last day — not the
     # UTC day (the 26th), which would be one past the window's edge.
@@ -160,7 +155,7 @@ def test_firehose_incoming_buckets_by_operator_local_day():
     series on the chart shares one day-boundary basis."""
     pacific = timezone(timedelta(hours=-8))
     prs = {1: _pr(1, "2026-06-26T02:00:00Z")}        # 18:00 the 25th, Pacific
-    issues = [_issue("2026-06-26T03:00:00Z")]          # 19:00 the 25th, Pacific
+    issues = _issues((1, "2026-06-26T03:00:00Z", "open", None))          # 19:00 the 25th, Pacific
     stats = activity.firehose_stats(
         prs, issues, n_days=30, events=[], today=date(2026, 6, 25), tz=pacific)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
@@ -176,7 +171,7 @@ def test_firehose_issue_closed_from_events():
         _ev(f"{_days_ago(3)}T10:00:00+00:00", "issue-close", issue=503, status="dry-run", dry_run=True),
         _ev(f"{_days_ago(3)}T11:00:00+00:00", "issue-close", issue=504, status="blocked"),
     ]
-    stats = activity.firehose_stats({}, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats({}, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     # Only landed closes count; the dry-run and blocked attempts are excluded
     assert stats["iss_closed"][day_idx[_days_ago(2)]] == 2
@@ -190,7 +185,7 @@ def test_firehose_issue_closed_counts_scoped_input_events():
     prs = {1: _pr(1, f"{_days_ago(2)}T10:00:00Z", author="alice")}
     events = [_ev(f"{_days_ago(2)}T12:00:00+00:00", "issue-close", issue=600, status="closed")]
     stats = activity.firehose_stats(
-        prs, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+        prs, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     assert sum(stats["iss_closed"]) == 1
 
 
@@ -200,7 +195,7 @@ def test_firehose_reopened_from_events():
         _ev(f"{_days_ago(2)}T11:00:00+00:00", "reopen", pr=201),
         _ev(f"{_days_ago(5)}T10:00:00+00:00", "reopen", pr=202),
     ]
-    stats = activity.firehose_stats({}, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats({}, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     day_idx = {d: i for i, d in enumerate(stats["days"])}
     assert stats["pr_reopened"][day_idx[_days_ago(2)]] == 2
     assert stats["pr_reopened"][day_idx[_days_ago(5)]] == 1
@@ -211,7 +206,7 @@ def test_firehose_7d_totals():
     # PRs created 1-9 days ago; last7 = today through 6 days ago (7 entries)
     prs = {i: _pr(i, f"{_days_ago(i)}T10:00:00Z") for i in range(1, 10)}
     events = [_ev(f"{_days_ago(i)}T10:00:00+00:00", "close", pr=i) for i in range(1, 4)]
-    stats = activity.firehose_stats(prs, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats(prs, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     totals = stats["totals"]
     assert totals["pr_incoming_7d"] == 6   # prs 1-6 (days ago 1-6) — day 7 is outside
     assert totals["pr_closed_7d"] == 3    # closes on days 1,2,3
@@ -222,7 +217,7 @@ def test_firehose_7d_totals():
 
 
 def test_firehose_days_length_matches_n_days():
-    stats = activity.firehose_stats({}, [], n_days=14, events=[], today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats({}, {}, n_days=14, events=[], today=_TODAY, tz=timezone.utc)
     assert len(stats["days"]) == 14
     assert len(stats["pr_incoming"]) == 14
     assert len(stats["pr_closed"]) == 14
@@ -236,7 +231,7 @@ def test_firehose_start_date_overrides_n_days():
     """start_date spans from that date to today, ignoring n_days."""
     from datetime import date
     start = date(2026, 6, 14)   # 10 days before _TODAY (2026-06-24)
-    stats = activity.firehose_stats({}, [], n_days=30, events=[], today=_TODAY, tz=timezone.utc, start_date=start)
+    stats = activity.firehose_stats({}, {}, n_days=30, events=[], today=_TODAY, tz=timezone.utc, start_date=start)
     assert len(stats["days"]) == 11  # June 14..24 inclusive
     assert stats["days"][0] == "2026-06-14"
     assert stats["days"][-1] == str(_TODAY)
@@ -247,7 +242,7 @@ def test_firehose_errored_events_excluded():
         _ev(f"{_days_ago(1)}T10:00:00+00:00", "close", pr=1, status="error"),
         _ev(f"{_days_ago(1)}T11:00:00+00:00", "close", pr=2, status="executed"),
     ]
-    stats = activity.firehose_stats({}, [], n_days=30, events=events, today=_TODAY, tz=timezone.utc)
+    stats = activity.firehose_stats({}, {}, n_days=30, events=events, today=_TODAY, tz=timezone.utc)
     assert sum(stats["pr_closed"]) == 1
 
 
@@ -273,7 +268,7 @@ def test_firehose_pr_author_filters_incoming():
     }
     scope = activity.ActivityScope.from_selection(prs, pr_author="upstream-dev")
     stats = activity.firehose_stats(
-        scope.prs(prs), [], n_days=30, events=[], today=_TODAY, tz=timezone.utc)
+        scope.prs(prs), {}, n_days=30, events=[], today=_TODAY, tz=timezone.utc)
     assert sum(stats["pr_incoming"]) == 2  # only upstream-dev's PRs counted
 
 
@@ -288,7 +283,7 @@ def test_firehose_pr_author_filters_triage_events():
     ]
     scope = activity.ActivityScope.from_selection(prs, pr_author="upstream-dev")
     stats = activity.firehose_stats(
-        scope.prs(prs), [], n_days=30, events=scope.events(events),
+        scope.prs(prs), {}, n_days=30, events=scope.events(events),
         today=_TODAY, tz=timezone.utc)
     # Only the merge on pr=10 (upstream-dev's) should be counted; close on pr=20 (devin's) excluded.
     assert sum(stats["pr_merged"]) == 1
@@ -302,7 +297,7 @@ def test_activity_scope_without_selection_returns_all():
     }
     scope = activity.ActivityScope.from_selection(prs)
     stats = activity.firehose_stats(
-        scope.prs(prs), [], n_days=30, events=[], today=_TODAY, tz=timezone.utc)
+        scope.prs(prs), {}, n_days=30, events=[], today=_TODAY, tz=timezone.utc)
     assert sum(stats["pr_incoming"]) == 2  # both PRs counted with no author filter
 
 

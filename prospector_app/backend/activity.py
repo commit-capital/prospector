@@ -683,7 +683,7 @@ def open_counts(spans: Iterable[tuple[str, str | None]], days: list[str]) -> lis
 
 def firehose_stats(
     prs: dict[int, Pr],
-    issues: list[dict],
+    issues: dict[int, Issue],
     n_days: int = 30,
     events: list[dict] | None = None,
     today: date | None = None,
@@ -721,8 +721,8 @@ def firehose_stats(
             pr_incoming[day] += 1
 
     iss_incoming: dict[str, int] = {d: 0 for d in days}
-    for iss in issues:
-        day = local_day(iss.get("created_at"), local_tz)
+    for iss in issues.values():
+        day = local_day(iss.created_at, local_tz)
         if day in day_set:
             iss_incoming[day] += 1
 
@@ -765,8 +765,7 @@ def firehose_stats(
     pr_open = open_counts(
         (span("pr", n, rec.created_at, rec.state, rec.updated_at) for n, rec in prs.items()), days)
     iss_open = open_counts(
-        (span("issue", int(i["number"]), i.get("created_at"), i.get("state"),
-              i.get("updated_at")) for i in issues), days)
+        (span("issue", n, i.created_at, i.state, i.updated_at) for n, i in issues.items()), days)
 
     last7 = set(days[-7:])
     return {

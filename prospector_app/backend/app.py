@@ -1824,7 +1824,7 @@ def activity_firehose(days: int = Query(30, le=400), all_time: bool = False,
     scope = activity.ActivityScope.from_selection(
         prs, pr_author=pr_author, operator=operator)
     scoped_prs = scope.prs(prs)
-    all_issues = [] if pr_author else issues_mod.list_issues()[0]
+    issues = issue_data.issues()
     events = scope.events(activity.all_events())
     start_date = None
     if all_time:
@@ -1835,8 +1835,8 @@ def activity_firehose(days: int = Query(30, le=400), all_time: bool = False,
         ]
         if dates:
             start_date = min(dates)
-    stats = activity.firehose_stats(scoped_prs, all_issues, days, events, start_date=start_date)
-    stats["author_returns"] = author_returns.recorded(prs, issue_data.issues(), scope)
+    stats = activity.firehose_stats(scoped_prs, {} if pr_author else issues, days, events, start_date=start_date)
+    stats["author_returns"] = author_returns.recorded(prs, issues, scope)
     stats["iss_action_counts"] = activity.issue_action_counts(events)
     stats.update(activity.ingest_as_of(data.runs(), issues_mod.cached_runs()))
     return stats
