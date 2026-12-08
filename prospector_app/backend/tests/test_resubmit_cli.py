@@ -539,6 +539,17 @@ def test_diff_keeps_a_trailing_blank_context_line(monkeypatch, tmp_path, capsys)
     assert out.endswith("-x\n+y\n \n")
 
 
+def test_diff_whole_refuses_an_edit_worktree(monkeypatch, tmp_path, capsys):
+    # --whole reads a prepared rebase; on an edit worktree its "no changes yet"
+    # line would otherwise pass for a patch.
+    repos = _make_rebase_repos(tmp_path, conflict=False)
+    _wire_rebase(monkeypatch, tmp_path, repos)
+    assert resubmit.cmd_prepare(42) == 0
+    capsys.readouterr()
+    assert resubmit.cmd_diff(42, whole=True) == 9
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.parametrize("ref", ["HEAD", "HEAD~2", "HEAD^", "a" * 40, "refs/heads/fix", "HEAD@{1}"])
 def test_revision_accepts_the_shapes_a_reviewer_actually_names(ref):
     assert resubmit._revision(ref) == ref

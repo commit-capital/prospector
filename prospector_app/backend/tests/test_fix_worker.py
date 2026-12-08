@@ -570,6 +570,76 @@ def test_conflicted_rebase_escalates_to_agent_and_parks_resolve(store, monkeypat
     assert ("abort",) not in after_merge
 
 
+def test_a_queued_resolve_merges_and_parks_an_agent_resolution(store, monkeypatch, tmp_path):
+    # A merge takes a head with merge commits, which a rebase refuses to flatten.
+    fix_queue.queue_pr(1, "resolve")
+    fake = _ConflictedResubmit(tmp_path)
+    monkeypatch.setattr(fix_worker, "_resubmit", fake)
+    monkeypatch.setattr(fix_worker.resolve_conflicts, "resolve",
+                        lambda wt, paths, **kw: {"resolutions": [
+                            {"path": "one.txt", "rationale": "kept both"}]})
+
+    fix_worker.run_one(1)
+
+    req = store.load_pr(1).fix_request
+    assert req["status"] == "awaiting-review"
+    assert req["action"] == "resolve"
+    assert req["result"]["conflict_paths"] == ["one.txt"]
+    assert req["result"]["merge_diff"].startswith("diff ")
+    assert "resolved" in req["result"]["patch"]
+    # One merge: the agent resolves in the worktree the trial merge paused in.
+    assert [a for a in fake.calls if a[0] == "prepare"] == [("prepare", "--merge")]
+    assert not _pushed(fake)
+
+
+def test_a_queued_resolve_on_a_clean_merge_becomes_an_update(store, monkeypatch):
+    fix_queue.queue_pr(1, "resolve")
+    probe = _Probe(overrides={"state": (0, json.dumps({"phase": "ready", "conflicts": []}))})
+    monkeypatch.setattr(fix_worker, "_resubmit", probe)
+    called = []
+    monkeypatch.setattr(fix_worker.resolve_conflicts, "resolve",
+                        lambda *a, **kw: called.append(1))
+
+    fix_worker.run_one(1)
+
+    req = store.load_pr(1).fix_request
+    assert req["status"] == "awaiting-review"
+    assert req["action"] == "update"
+    assert not called
+    assert req["result"]["patch"].startswith("diff ")
+    assert probe.calls[:3] == [("prepare", "--merge"), ("state",), ("diff",)]
+    assert not _pushed(probe)
+
+
+def test_a_hunted_resolve_waits_for_the_hunt_resolve_opt_in(store, monkeypatch, tmp_path):
+    fix_queue.queue_pr(1, "resolve", source="auto")
+    fake = _ConflictedResubmit(tmp_path)
+    monkeypatch.setattr(fix_worker, "_resubmit", fake)
+    called = []
+    monkeypatch.setattr(fix_worker.resolve_conflicts, "resolve",
+                        lambda *a, **kw: called.append(1))
+
+    fix_worker.run_one(1)
+
+    assert store.load_pr(1).fix_request["status"] == "refused"
+    assert not called
+    assert fake.calls[-1] == ("abort",)
+
+
+def test_resubmit_chatter_is_not_a_patch(store, monkeypatch):
+    fix_queue.queue_pr(1, "rebase")
+    probe = _Probe(overrides={
+        "state": (0, json.dumps({"phase": "ready", "conflicts": []})),
+        ("diff", "--whole"): (0, "resubmit: no changes yet in /wt — author the edits first.")})
+    monkeypatch.setattr(fix_worker, "_resubmit", probe)
+
+    fix_worker.run_one(1)
+
+    req = store.load_pr(1).fix_request
+    assert req["status"] == "refused"
+    assert "produced no change" in req["refused_reason"]
+
+
 def test_auto_queued_conflicted_rebase_keeps_the_refusal(store, monkeypatch, tmp_path):
     fix_queue.queue_pr(1, "rebase", source="auto")
     fake = _ConflictedResubmit(tmp_path)
