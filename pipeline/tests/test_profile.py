@@ -160,6 +160,23 @@ class TestParse:
         with pytest.raises(SystemExit, match=match):
             profile.parse_profile(payload, "t")
 
+    def test_blob_pins_parse_with_a_default_key(self):
+        p = profile.parse_profile({"version": 1, "autofix": {"blob_pins": [
+            {"manifest": "tests/pins.json", "roots": ["src", "package.json"]}]}}, "t")
+        assert p.autofix.blob_pins == (profile.BlobPins(
+            manifest="tests/pins.json", roots=("src", "package.json"), key="inputs"),)
+
+    @pytest.mark.parametrize("entry", [
+        {"manifest": "/etc/pins.json", "roots": ["src"]},
+        {"manifest": "pins.json", "roots": []},
+        {"manifest": "pins.json", "roots": ["../src"]},
+        {"manifest": "pins.json", "roots": ["src"], "key": ""},
+        {"manifest": "pins.json", "roots": ["src"], "extra": 1},
+    ])
+    def test_a_malformed_blob_pin_is_a_hard_error(self, entry):
+        with pytest.raises(SystemExit, match=r"autofix\.blob_pins\[0\]"):
+            profile.parse_profile({"version": 1, "autofix": {"blob_pins": [entry]}}, "t")
+
     def test_hyphenated_slugs_are_accepted(self):
         p = profile.parse_profile(
             {"version": 1, "subsystems": [{"name": "execution-locks", "match_terms": []}]}, "t")

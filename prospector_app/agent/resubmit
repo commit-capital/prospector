@@ -77,7 +77,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # the `pipeline` / `app` packages rather than relying on the install.
 sys.path.insert(0, str(REPO_ROOT))
 
-from pipeline import settings  # noqa: E402
+from pipeline import blob_pins, settings  # noqa: E402
 from prospector_app.backend.resubmit_identity import (  # noqa: E402
     actor_label,
     git_env,
@@ -504,10 +504,10 @@ def cmd_continue(pr: int) -> int:
 
 
 def _continue_merge(pr: int, meta: dict, wt: Path) -> int:
-    """Stage a paused merge's resolved conflict paths and commit the merge.
-    Refuses fail-closed on remaining markers, still-unmerged paths, or any edit
-    beyond the conflicted paths — the resolution is the only content this mode
-    ever commits."""
+    """Stage a paused merge's resolved conflict paths, and the profile's
+    blob-pin manifests rewritten over them, and commit the merge. Refuses
+    fail-closed on remaining markers, still-unmerged paths, or any other
+    edit: the resolution is the only content this mode ever commits."""
     if meta.get("phase") == "ready" and not _merge_in_progress(wt):
         return _mark_merge_ready(pr, meta, wt)
     if not _merge_in_progress(wt):
@@ -524,12 +524,17 @@ def _continue_merge(pr: int, meta: dict, wt: Path) -> int:
               file=sys.stderr)
         print(check.stdout.strip() or check.stderr.strip(), file=sys.stderr)
         return 10
-    stray = [p for p in _stray_changes(wt) if p not in set(paths)]
+    try:
+        derived = blob_pins.regenerated(str(wt))
+    except (subprocess.SubprocessError, OSError) as e:
+        print(f"resubmit: refreshing the blob pins failed: {e}", file=sys.stderr)
+        return 4
+    stray = [p for p in _stray_changes(wt) if p not in {*paths, *derived}]
     if stray:
         print("resubmit: the worktree carries edits beyond the conflicted paths; "
               f"refusing to stage them: {', '.join(stray[:10])}", file=sys.stderr)
         return 10
-    add = _git(["add", "--", *paths], wt)
+    add = _git(["add", "--", *paths, *derived], wt)
     if add.returncode != 0:
         print(f"resubmit: staging resolved paths failed: {add.stderr.strip()}", file=sys.stderr)
         return 4

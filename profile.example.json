@@ -59,7 +59,8 @@
   },
   "autofix": {
     "deny_globs": [".github/workflows/**", "scripts/release/**"],
-    "fixable_gates": ["ci", "review", "objection"]
+    "fixable_gates": ["ci", "review", "objection"],
+    "blob_pins": [{"manifest": "tests/sdk-inputs.json", "roots": ["packages/sdk/src"]}]
   },
   "authoring": {
     "contributor_docs": ["AGENTS.md", "CONTRIBUTING.md", "docs/STYLE.md"]

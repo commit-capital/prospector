@@ -54,7 +54,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from pipeline import bot_token
-from pipeline import (author_fix, capacity, ci_signal, compile_preflight, describe_pr, diffpaths, freshness,
+from pipeline import (author_fix, blob_pins, capacity, ci_signal, compile_preflight, describe_pr, diffpaths, freshness,
                       gates, gh, headless_agent, objections, profile, resolve_conflicts,
                       resolve_evidence, review_fix, review_policy, review_resolve,
                       reviewers, risktier, settings, storekit, verify_driver)
@@ -1189,7 +1189,7 @@ def _author_fix(n: int, claimed: dict) -> None:
 def _author_and_review(n: int, claimed: dict, rec: Pr, worktree: str, goal: str,
                        findings: list[dict], checks: list[str], review_summary: str,
                        pr_patch: Path, *, step: str = "agent authoring the fix",
-                       prior_changes: list[dict] | None = None
+                       prior_changes: list[author_fix.Change] | None = None
                        ) -> tuple[dict, str, dict] | None:
     """One author-and-review round in the prepared worktree: the agent writes
     against `goal`, the diff is held to the files it reported (plus
@@ -1232,6 +1232,12 @@ def _author_and_review(n: int, claimed: dict, rec: Pr, worktree: str, goal: str,
                                f"{verdict['give_up']}",
                    result=_checks_only(verdict["checks"]) or None, kind="fix", judged=False)
         return None
+    pinned = _refreshed_pins(worktree)
+    if isinstance(pinned, str):
+        _resubmit(n, "abort")
+        _fail(n, claimed, pinned, kind="git")
+        return None
+    verdict["changes"] = _with_pins(verdict["changes"], pinned)
 
     diff = _resubmit(n, "diff")
     if diff.returncode != 0:
@@ -1285,6 +1291,22 @@ def _author_and_review(n: int, claimed: dict, rec: Pr, worktree: str, goal: str,
                       **_checks_only(verdict["checks"])}, kind="agent-answer")
         return None
     return verdict, patch, review
+
+
+def _refreshed_pins(worktree: str) -> list[str] | str:
+    """The profile's blob-pin manifests rewritten over `worktree`'s authored
+    files, or why git could not read the tree."""
+    try:
+        return blob_pins.refresh(worktree)
+    except (subprocess.SubprocessError, OSError) as e:
+        return f"refreshing the blob pins failed: {e}"
+
+
+def _with_pins(changes: list[author_fix.Change], pinned: list[str]) -> list[author_fix.Change]:
+    """`changes` with each refreshed manifest disclosed as the host's own."""
+    told = {c["path"] for c in changes}
+    return [*changes, *(author_fix.Change(path=m, rationale=blob_pins.RATIONALE)
+                        for m in pinned if m not in told)]
 
 
 def _checks_only(checks: list[dict]) -> dict:
@@ -2038,6 +2060,11 @@ def _continue_resolve(n: int, rec: Pr, claimed: dict, head: str, worktree: str,
     if "give_up" in verdict:
         park(f"the continuation agent declined: {verdict['give_up']}", judged=True)
         return
+    pinned = _refreshed_pins(worktree)
+    if isinstance(pinned, str):
+        park(pinned)
+        return
+    verdict["changes"] = _with_pins(verdict["changes"], pinned)
     committed = _resubmit(n, "commit", "-m",
                           verdict.get("summary") or "Address the reviewer's objection")
     if committed.returncode == 5:
