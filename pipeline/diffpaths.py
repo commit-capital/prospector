@@ -19,16 +19,20 @@ from pipeline import profile
 def is_test_path(path: str) -> bool:
     """True if `path` looks like a test file by the active profile's directory
     or filename convention (case-insensitive)."""
-    return bool(path and re.search(profile.active().test_paths.dir_pattern,
-                                   path.strip(), re.IGNORECASE)) or is_test_file(path)
+    if not path:
+        return False
+    p = path.strip()
+    tp = profile.active().test_paths
+    return bool(re.search(tp.dir_pattern, p, re.IGNORECASE)
+                or re.search(tp.file_pattern, p, re.IGNORECASE))
 
 
 def is_test_file(path: str) -> bool:
-    """True if `path` is named as a test file, which a test runner executes:
-    a fixture or data file under a test directory is a test path but not a
-    test file."""
-    return bool(path and re.search(profile.active().test_paths.file_pattern,
-                                   path.strip(), re.IGNORECASE))
+    """True if `path` is named as a test file, which a test runner executes."""
+    tp = profile.active().test_paths
+    p = (path or "").strip()
+    return bool(p and re.search(tp.file_pattern, p, re.IGNORECASE)
+                and p.lower().endswith(tp.runnable_suffixes))
 
 
 def has_tests(paths: list[str]) -> bool:

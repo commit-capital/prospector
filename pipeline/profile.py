@@ -16,7 +16,7 @@ import dataclasses
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
@@ -56,6 +56,10 @@ class CodeownersPolicy:
 class TestPaths:
     dir_pattern: str = r"(^|/)(tests?|__tests__|spec|e2e)(/)"
     file_pattern: str = r"(\.(test|spec)\.[^/]+|_(test|spec)\.[^/]+|(^|/)test_[^/]+)$"
+    # The suffixes of a test file the runner executes, beside a snapshot or
+    # data file the file pattern also names.
+    runnable_suffixes: tuple[str, ...] = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
+                                          ".mts", ".cts", ".py", ".go", ".rb", ".rs")
 
 
 @dataclass(frozen=True)
@@ -398,8 +402,9 @@ def _parse_test_paths(raw: object, source: str) -> TestPaths:
     """Parse the test_paths section. An omitted field keeps the generic pattern
     (the TestPaths dataclass default) — an empty test-path regex is never
     useful, so this section defaults field-by-field, not to a neutral empty."""
-    section = _require_object(raw, source, "test_paths", {"dir_pattern", "file_pattern"})
-    out: dict[str, str] = {}
+    section = _require_object(raw, source, "test_paths",
+                              {"dir_pattern", "file_pattern", "runnable_suffixes"})
+    tp = TestPaths()
     for key in ("dir_pattern", "file_pattern"):
         if key not in section:
             continue
@@ -407,8 +412,14 @@ def _parse_test_paths(raw: object, source: str) -> TestPaths:
         if not isinstance(value, str):
             raise _fail(source, f"test_paths.{key}", "must be a string")
         _valid_regex(value, source, f"test_paths.{key}")
-        out[key] = value
-    return TestPaths(**out)
+        tp = replace(tp, **{key: value})
+    if "runnable_suffixes" in section:
+        suffixes = _parse_str_list(section["runnable_suffixes"], source,
+                                   "test_paths.runnable_suffixes")
+        if not suffixes:
+            raise _fail(source, "test_paths.runnable_suffixes", "must name a suffix")
+        tp = replace(tp, runnable_suffixes=suffixes)
+    return tp
 
 
 def _parse_harness(raw: object, source: str) -> HarnessPolicy:

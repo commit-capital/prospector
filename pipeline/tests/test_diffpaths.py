@@ -24,6 +24,7 @@ class TestIsTestPathProfiles:
         data = "tests/runner-e2e/source-sdk-public-inputs.json"
         assert diffpaths.is_test_path(data) and not diffpaths.is_test_file(data)
         assert diffpaths.is_test_file("tests/runner-e2e/source-sdk-public-inputs.test.mjs")
+        assert not diffpaths.is_test_file("src/__snapshots__/app.test.ts.snap")
 
 
 def test_has_tests_true_when_a_test_path_present():

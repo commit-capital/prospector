@@ -160,6 +160,13 @@ class TestParse:
         with pytest.raises(SystemExit, match=match):
             profile.parse_profile(payload, "t")
 
+    def test_runnable_suffixes_override_the_default(self):
+        p = profile.parse_profile(
+            {"version": 1, "test_paths": {"runnable_suffixes": [".kt"]}}, "t")
+        assert p.test_paths.runnable_suffixes == (".kt",)
+        with pytest.raises(SystemExit, match="runnable_suffixes"):
+            profile.parse_profile({"version": 1, "test_paths": {"runnable_suffixes": []}}, "t")
+
     def test_hyphenated_slugs_are_accepted(self):
         p = profile.parse_profile(
             {"version": 1, "subsystems": [{"name": "execution-locks", "match_terms": []}]}, "t")

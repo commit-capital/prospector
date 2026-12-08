@@ -158,8 +158,8 @@ def _run_compile(result: dict, tag: str, patch: Path, delta: Path | None, cmd: s
     result["exit"] = exit_code
     excerpt = verify_driver.error_excerpt(tail)
     if exit_code == gates.SENTINEL_TEST_FAIL and runs_tests:
-        # A test failing over the patch is the change's result: the base may
-        # lack the test file, or fail it for the reason the change fixes.
+        # A test failing over the patch is the change's result, which the
+        # base may fail for the reason the change fixes.
         result["error_excerpt"] = excerpt
     elif exit_code == gates.SENTINEL_TEST_FAIL:
         result["error_excerpt"] = excerpt

@@ -17,13 +17,12 @@ never written from here.
 from __future__ import annotations
 
 import os
-import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import check_records, compile_preflight, diffpaths, gates, profile, settings
+from pipeline import check_records, compile_preflight, diffpaths, gates, profile, settings, verify_driver
 from pipeline.check_records import CheckRecord
 
 USAGE = ("usage: sandbox-check typecheck | sandbox-check lint | "
@@ -58,9 +57,7 @@ def lane_command(argv: list[str]) -> tuple[str | None, str | None]:
             if (f.startswith("/") or ".." in Path(f).parts
                     or not diffpaths.is_test_file(f)):
                 return None, f"not a repo-relative test file: {f}"
-        v = profile.active().verify
-        return " ".join([*v.test_runner, *(shlex.quote(f) for f in files),
-                         *v.test_flags]), None
+        return verify_driver.derive_test_command(files), None
     return None, USAGE
 
 
