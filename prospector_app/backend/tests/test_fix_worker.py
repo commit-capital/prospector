@@ -587,7 +587,8 @@ def test_a_queued_resolve_merges_and_parks_an_agent_resolution(store, monkeypatc
     assert req["result"]["conflict_paths"] == ["one.txt"]
     assert req["result"]["merge_diff"].startswith("diff ")
     assert "resolved" in req["result"]["patch"]
-    assert not any(a[0] == "prepare" and a != ("prepare", "--merge") for a in fake.calls)
+    # One merge: the agent resolves in the worktree the trial merge paused in.
+    assert [a for a in fake.calls if a[0] == "prepare"] == [("prepare", "--merge")]
     assert not _pushed(fake)
 
 
@@ -605,8 +606,24 @@ def test_a_queued_resolve_on_a_clean_merge_becomes_an_update(store, monkeypatch)
     assert req["status"] == "awaiting-review"
     assert req["action"] == "update"
     assert not called
-    assert ("update", "--probe") in probe.calls
+    assert req["result"]["patch"].startswith("diff ")
+    assert probe.calls[:3] == [("prepare", "--merge"), ("state",), ("diff",)]
     assert not _pushed(probe)
+
+
+def test_a_hunted_resolve_waits_for_the_hunt_resolve_opt_in(store, monkeypatch, tmp_path):
+    fix_queue.queue_pr(1, "resolve", source="auto")
+    fake = _ConflictedResubmit(tmp_path)
+    monkeypatch.setattr(fix_worker, "_resubmit", fake)
+    called = []
+    monkeypatch.setattr(fix_worker.resolve_conflicts, "resolve",
+                        lambda *a, **kw: called.append(1))
+
+    fix_worker.run_one(1)
+
+    assert store.load_pr(1).fix_request["status"] == "refused"
+    assert not called
+    assert fake.calls[-1] == ("abort",)
 
 
 def test_resubmit_chatter_is_not_a_patch(store, monkeypatch):
