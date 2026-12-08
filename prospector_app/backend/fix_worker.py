@@ -19,7 +19,8 @@ So the hunter can be left on against a repository it never touches.
 
 A mechanical rebase that pauses on real conflicts escalates, for
 operator-clicked requests only, to an agent-authored merge resolution that
-parks as a `resolve` request for review.
+parks as a `resolve` request for review. A queued `resolve` goes straight to
+that merge, and becomes an `update` when the base merges cleanly.
 
 A parked mechanical request keeps no worktree — push_approved re-derives it
 against whatever base is current then, which is what stops a browsable backlog
@@ -821,6 +822,16 @@ def run_one(n: int) -> None:
         if action == "describe":
             _describe(n, claimed)
             return
+        if action == "resolve":
+            merged = _probe_merge(n, claimed)
+            if merged is None:
+                return  # _probe_merge wrote the terminal status
+            paused, merge_diff = merged
+            if paused:
+                _merge_resolve(n, claimed, paused, merge_diff)
+                return
+            # The base merges cleanly, so there is nothing for an agent: it is an update.
+            claimed["action"] = action = "update"
         patch = _probe(n, claimed, action)
         if patch is None:
             return  # _probe wrote the terminal status
@@ -874,7 +885,7 @@ def _probe(n: int, claimed: dict, action: str) -> str | None:
         patch = _diff_text(r)
     else:
         _running_step(n, claimed, "rebasing onto base", action=action)
-        prepared = _resubmit(n, "prepare", *(["--rebase"] if action == "rebase" else []))
+        prepared = _resubmit(n, "prepare", "--rebase")
         if prepared.returncode != 0:
             output = (prepared.stderr or prepared.stdout).strip()
             if (action == "rebase" and claimed.get("source") == "auto"
@@ -1322,12 +1333,38 @@ def _agent_resolve(n: int, claimed: dict, paused: list[str]) -> None:
     agent's edits are not mechanically re-derivable."""
     merge_diff = _conflict_diff(n)
     _resubmit(n, "abort")
-    evidence = ({"merge_diff": merge_diff, "conflict_paths": paused}
-                if merge_diff else None)
     if claimed.get("source") == "auto" and not settings.fix_hunt_resolve():
         _hand_back(n, claimed, _conflict_refusal(paused),
-                   result=evidence or {"conflict_paths": paused}, kind="conflicts", judged=False)
+                   result=_conflict_evidence(paused, merge_diff) or {"conflict_paths": paused},
+                   kind="conflicts", judged=False)
         return
+    _merge_resolve(n, claimed, paused, merge_diff)
+
+
+def _conflict_evidence(paused: list[str], merge_diff: str | None) -> dict | None:
+    return {"merge_diff": merge_diff, "conflict_paths": paused} if merge_diff else None
+
+
+def _probe_merge(n: int, claimed: dict) -> tuple[list[str], str | None] | None:
+    """The conflicted paths and conflict diff of merging current base into the
+    PR's head, with the trial merge discarded; None when the merge could not be
+    prepared, after writing the request's ending. A merge, unlike a rebase,
+    takes a head that holds merge commits."""
+    _running_step(n, claimed, "merging base in")
+    prepared = _resubmit(n, "prepare", "--merge")
+    if prepared.returncode != 0:
+        _settle(n, claimed, prepared.returncode, (prepared.stderr or prepared.stdout).strip())
+        return None
+    paused = _conflicted_state(n) or []
+    merge_diff = _conflict_diff(n) if paused else None
+    _resubmit(n, "abort")
+    return paused, merge_diff
+
+
+def _merge_resolve(n: int, claimed: dict, paused: list[str], merge_diff: str | None) -> None:
+    """Merge current base into the PR's head and have an agent resolve the
+    conflicted paths, parking the result as a `resolve` request."""
+    evidence = _conflict_evidence(paused, merge_diff)
     rec = data.store().load_pr(n)
     if rec is None:
         _decline(n, claimed, f"PR #{n} left the store")
@@ -1591,7 +1628,7 @@ MERGE_DIFF_CHARS = 200_000
 
 
 def _conflict_diff(n: int) -> str | None:
-    """The paused rebase's conflict diff (`resubmit diff` over the paused
+    """The paused rebase's or merge's conflict diff (`resubmit diff` over the paused
     worktree), or None when no diff can be read. Captured before the abort
     discards the worktree; the app's diff panel shows it beside the refusal.
     Output that is not a git diff — resubmit's own status chatter — is
@@ -1606,11 +1643,12 @@ def _conflict_diff(n: int) -> str | None:
 
 
 def _diff_text(r: subprocess.CompletedProcess[str]) -> str:
-    """A captured git diff with only its line ends trimmed. A diff's last line
+    """A captured git diff with only its line ends trimmed, or "" when the
+    output is not a diff (resubmit's own status chatter). A diff's last line
     may be a lone space (an unchanged blank line kept as context), and a patch
     missing that line is corrupt, so no other whitespace is stripped."""
     text = r.stdout or ""
-    return text.rstrip("\r\n") if text.strip() else ""
+    return text.rstrip("\r\n") if text.startswith("diff ") else ""
 
 
 def _scratch_patch(n: int, name: str, patch: str) -> Path:
