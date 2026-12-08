@@ -305,21 +305,25 @@ class TestRunCommandForPatch:
         assert phase == "compile" and kw["test_cmd"] == "npx vitest run src/app.test.ts"
         assert kw["patch"] == patch
 
-    def test_a_test_run_asks_for_the_test_setup_on_both_legs(self, monkeypatch, tmp_path):
+    def test_a_failing_test_run_is_a_verdict_never_a_base_fault(self, monkeypatch, tmp_path):
+        # The base may lack the test file the patch adds, or fail it for the
+        # reason the change fixes: neither is the base's fault.
         patch = _patch_file(tmp_path, SRC_DIFF)
         monkeypatch.setattr(verify_driver, "resolve_base_sha", lambda: BASE)
         monkeypatch.setattr(verify_driver, "image_exists", lambda tag: True)
         monkeypatch.setattr(verify_driver, "base_command_failure",
-                            lambda image, cmd, rerun: rerun() and None)
+                            lambda *a: pytest.fail("re-ran a test command over the base"))
         calls: list = []
 
         def fake_run(phase, image, **kw):
             calls.append(kw)
-            return 20, "boom"
+            return 20, "No test files found, exiting with code 1"
         monkeypatch.setattr(verify_driver, "run_phase", fake_run)
-        compile_preflight.run_command_for_patch(7, "a" * 40, patch, "npx vitest run x",
-                                                runs_tests=True)
-        assert len(calls) == 2 and all(kw["runs_tests"] for kw in calls)
+        rec = compile_preflight.run_command_for_patch(7, "a" * 40, patch, "npx vitest run x",
+                                                      runs_tests=True)
+        assert [kw["runs_tests"] for kw in calls] == [True]
+        assert rec["exit"] == 20 and "error" not in rec and "error_kind" not in rec
+        assert "No test files found" in rec["error_excerpt"]
 
     def test_nothing_raises_into_the_caller(self, monkeypatch, tmp_path):
         patch = _patch_file(tmp_path, SRC_DIFF)

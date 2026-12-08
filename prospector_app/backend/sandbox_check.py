@@ -56,7 +56,7 @@ def lane_command(argv: list[str]) -> tuple[str | None, str | None]:
         files = argv[1:]
         for f in files:
             if (f.startswith("/") or ".." in Path(f).parts
-                    or not diffpaths.is_test_path(f)):
+                    or not diffpaths.is_test_file(f)):
                 return None, f"not a repo-relative test file: {f}"
         v = profile.active().verify
         return " ".join([*v.test_runner, *(shlex.quote(f) for f in files),
