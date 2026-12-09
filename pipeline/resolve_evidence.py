@@ -64,12 +64,12 @@ def related_tests(worktree: str, conflict_paths: list[str]) -> list[str]:
         norm = diffpaths.normalize_path(p)
         if not norm:
             continue
-        if diffpaths.is_test_path(norm):
+        if diffpaths.is_test_file(norm):
             picked.append(norm)
         else:
             stems.append(Path(norm).stem)
     all_tests = [f for f in _git(worktree, "ls-files").splitlines()
-                 if diffpaths.is_test_path(f) and f not in picked]
+                 if diffpaths.is_test_file(f) and f not in picked]
     for f in all_tests:
         if any(stem and stem in Path(f).stem for stem in stems):
             picked.append(f)

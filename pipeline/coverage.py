@@ -122,7 +122,7 @@ def related_tests(clone: Path, text: str) -> list[str]:
     base's tests related to its changed source paths, at most
     resolve_evidence.MAX_RELATED_TESTS."""
     kept = [p for p, _ in _kept(text)]
-    own = [p for p in kept if diffpaths.is_test_path(p) and p.endswith(SOURCE_SUFFIXES)]
+    own = [p for p in kept if diffpaths.is_test_file(p) and p.endswith(SOURCE_SUFFIXES)]
     sources = [p for p in kept if is_source(p)]
     picked = list(own)
     for t in resolve_evidence.related_tests(str(clone), sources) if sources else []:

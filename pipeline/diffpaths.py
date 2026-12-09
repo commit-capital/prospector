@@ -27,6 +27,14 @@ def is_test_path(path: str) -> bool:
                 or re.search(tp.file_pattern, p, re.IGNORECASE))
 
 
+def is_test_file(path: str) -> bool:
+    """True if `path` is named as a test file, which a test runner executes."""
+    tp = profile.active().test_paths
+    p = (path or "").strip()
+    return bool(p and re.search(tp.file_pattern, p, re.IGNORECASE)
+                and p.lower().endswith(tp.runnable_suffixes))
+
+
 def has_tests(paths: list[str]) -> bool:
     """True if any changed path looks like a test file. The corpus-wide has_tests
     signal, derived from a PR's changed-file list."""

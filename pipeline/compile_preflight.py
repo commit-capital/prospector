@@ -64,7 +64,8 @@ def run_command_for_patch(pr: int, head_sha: str, patch: Path, cmd: str, *,
     command, which is how the fix author's sandbox check runs the profile's
     test runner over named test files and the fix worker runs its lint. `lane`
     names the command in a base fault (`error_kind` "base-<lane>"), and
-    `runs_tests` has the profile's test setup run ahead of it. Fail-safe
+    `runs_tests` has the profile's test setup run ahead of it and keeps a
+    failing run a verdict, never a base fault. Fail-safe
     shape, fail-closed content: every failure lands in the record; nothing
     raises into the caller."""
     t0 = time.monotonic()
@@ -156,7 +157,11 @@ def _run_compile(result: dict, tag: str, patch: Path, delta: Path | None, cmd: s
         base_sha=sha, head_sha=head_sha, runs_tests=runs_tests)
     result["exit"] = exit_code
     excerpt = verify_driver.error_excerpt(tail)
-    if exit_code == gates.SENTINEL_TEST_FAIL:
+    if exit_code == gates.SENTINEL_TEST_FAIL and runs_tests:
+        # A test failing over the patch is the change's result, which the
+        # base may fail for the reason the change fixes.
+        result["error_excerpt"] = excerpt
+    elif exit_code == gates.SENTINEL_TEST_FAIL:
         result["error_excerpt"] = excerpt
         progress.step(f"re-running {cmd} over the unpatched base")
         # Cached per tree: a reused image measures HEAD only with its diff.

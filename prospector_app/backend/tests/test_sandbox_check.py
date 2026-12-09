@@ -52,7 +52,8 @@ def test_test_lane_builds_the_profiles_runner_over_the_named_files(typecheck_pro
 
 
 @pytest.mark.parametrize("path", ["/etc/passwd", "../escape.test.ts",
-                                  "src/not-a-test.ts", "a/../../b.test.ts"])
+                                  "src/not-a-test.ts", "a/../../b.test.ts",
+                                  "tests/fixtures/inputs.json"])
 def test_test_lane_refuses_paths_that_are_not_repo_relative_tests(typecheck_profile, path):
     cmd, why = sandbox_check.lane_command(["test", path])
     assert cmd is None and path in why

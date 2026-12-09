@@ -19,6 +19,13 @@ class TestIsTestPathProfiles:
         assert diffpaths.is_test_path("foo_check.py")
         assert not diffpaths.is_test_path("src/foo.test.ts")
 
+    def test_a_data_file_beside_the_tests_is_a_test_path_but_not_a_test_file(self, monkeypatch):
+        monkeypatch.setenv("TRIAGE_PROFILE", "")
+        data = "tests/runner-e2e/source-sdk-public-inputs.json"
+        assert diffpaths.is_test_path(data) and not diffpaths.is_test_file(data)
+        assert diffpaths.is_test_file("tests/runner-e2e/source-sdk-public-inputs.test.mjs")
+        assert not diffpaths.is_test_file("src/__snapshots__/app.test.ts.snap")
+
 
 def test_has_tests_true_when_a_test_path_present():
     assert diffpaths.has_tests(["src/app.ts", "src/app.test.ts"]) is True
