@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=24",
     "pnpm": ">=12"
@@ -18,26 +18,26 @@
   },
   "dependencies": {
     "@commit-capital/bugfix-button": "github:commit-capital/bugfix-button#v0.3.1",
-    "react": "^19.3.0",
+    "react": "^19.3.1",
     "react-diff-view": "^3.3.3",
-    "react-dom": "^19.3.0",
+    "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.5.2",
+    "react-router": "^8.5.3",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.13.4",
-    "@types/react": "^19.3.0",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "eslint": "^10.14.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.7",
-    "globals": "^17.13.0",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.2",
-    "vibium": "26.8.21",
-    "vite": "^8.3.4"
+    "typescript-eslint": "^8.74.0",
+    "vibium": "26.11.16",
+    "vite": "^8.4.0"
   }
 }

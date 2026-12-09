@@ -11,14 +11,14 @@ license = "MIT"
 authors = [{ name = "Commit Capital" }]
 requires-python = "==3.14.*"
 dependencies = [
-  "fastapi==0.165.0",
-  "httpx==0.28.1",
-  "psycopg[binary]==3.3.6",
-  "pydantic==2.14.1",
+  "fastapi==0.166.0",
+  "httpx==0.29.0",
+  "psycopg[binary]==3.3.10",
+  "pydantic==2.14.4",
   "python-dotenv==1.2.4",
   "sqlalchemy==2.1.10",
-  "sse-starlette==3.5.0",
-  "uvicorn[standard]==0.54.0",
+  "sse-starlette==3.7.1",
+  "uvicorn[standard]==0.56.0",
 ]
 
 [project.urls]
@@ -31,9 +31,9 @@ prospector = "pipeline.cli:main"
 [dependency-groups]
 dev = [
   "pyright==1.1.414",  # type-checks the typed Pr/Cluster domain model; reads pyrightconfig.json
-  "pytest==9.1.1",
+  "pytest==9.2.0",
   "pytest-xdist==3.8.0",  # `-n auto` fans the suite across cores (see addopts)
-  "ruff==0.17.1",  # lints for dead code, modernizations, and N999 (no hyphenated package dirs)
+  "ruff==0.17.6",  # lints for dead code, modernizations, and N999 (no hyphenated package dirs)
 ]
 
 [tool.setuptools]
