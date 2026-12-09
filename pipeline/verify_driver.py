@@ -1944,7 +1944,7 @@ def derived_test_files(changed_paths: list[str]) -> list[str]:
     """The test files among a PR's changed paths, in order — the deterministic
     red/green target. Empty when the PR touches no test file (→
     unverifiable-no-test: nothing to run red->green)."""
-    return [p for p in changed_paths if diffpaths.is_test_path(p)]
+    return [p for p in changed_paths if diffpaths.is_test_file(p)]
 
 
 def derive_test_command(changed_paths: list[str]) -> str | None:
@@ -2011,7 +2011,7 @@ def validate_test_files(files: list[wire.VerifyAuthoredFile], expected_red_signa
         if (path != diffpaths.normalize_path(path) or path.startswith("/")
                 or "\\" in path or ".." in path.split("/")):
             return None, "path-not-repo-relative"
-        if not diffpaths.is_test_path(path):
+        if not diffpaths.is_test_file(path):
             return None, "path-not-a-test-path"
         if path not in may_exist and (base_clone / path).exists():
             return None, "path-exists-on-base"
@@ -2024,7 +2024,7 @@ def validate_test_files(files: list[wire.VerifyAuthoredFile], expected_red_signa
     if red and not (expected_red_signature or "").strip():
         return None, "no-expected-red-signature"
     cmd = derive_test_command([f["path"] for f in files])
-    assert cmd is not None, "every authored path satisfies is_test_path"
+    assert cmd is not None, "every authored path satisfies is_test_file"
     return cmd, None
 
 

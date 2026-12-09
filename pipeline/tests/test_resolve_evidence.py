@@ -125,3 +125,14 @@ def test_related_tests_never_leaks_non_test_files(merge_worktree):
         ["tests/test_app.py", "tests/test_other.py", "src/app.py"])
     assert "src/uses_app.py" not in tests
     assert all(t.startswith("tests/") for t in tests)
+
+
+def test_related_tests_runs_the_test_of_a_data_file_not_the_data(merge_worktree):
+    # A runner handed a data file finds no test in it; the test that reads the
+    # data is the one to run.
+    (merge_worktree / "tests" / "inputs.json").write_text("{}\n")
+    (merge_worktree / "tests" / "test_inputs.py").write_text("open('inputs.json')\n")
+    _git(merge_worktree, "add", ".")
+    _git(merge_worktree, "commit", "-m", "add pinned inputs")
+    tests = resolve_evidence.related_tests(str(merge_worktree), ["tests/inputs.json"])
+    assert tests == ["tests/test_inputs.py"]
