@@ -52,8 +52,9 @@ def writes(monkeypatch):
     monkeypatch.setattr(executor, "auto_close_issue", auto_close_issue)
     monkeypatch.setattr("pipeline.bot_token.get", lambda: "tok")
     monkeypatch.setattr(prove, "pinned", lambda st: BASE)
-    monkeypatch.setattr(issue_redirect, "_comments", lambda n: "(none)")
-    return {"calls": calls, "status": status}
+    comments = {"text": "(none)"}
+    monkeypatch.setattr(issue_redirect, "_comments", lambda n: comments["text"])
+    return {"calls": calls, "status": status, "comments": comments}
 
 
 def _reads(monkeypatch, *answers: tuple[str, int]) -> list[str | None]:
@@ -116,7 +117,7 @@ def test_two_confident_close_reads_close_it_with_the_redirect(store, writes, mon
     assert call["kind"] == "redirect:hosted-cloud" and call["reason"] == "not_planned"
     assert call["dry_run"] is False and RULE.redirect in call["body"]
     assert call["marker"] == public_comments.marker(1, "redirect-hosted-cloud")
-    assert not public_comments.problems(call["body"].replace(RULE.redirect, ""))
+    assert not public_comments.problems(call["body"])
     issue = store.load_issue(1)
     assert issue.fix_public["closed"]["kind"] == "redirect:hosted-cloud"
     assert len(issue.fix_public["closed"]["evidence"]["reads"]) == 2
@@ -197,6 +198,34 @@ def test_a_failed_write_retries_without_reading_again(store, writes, monkeypatch
     assert store.load_issue(1).fix_public["closed"]["kind"] == "redirect:hosted-cloud"
 
 
+def test_a_failed_write_stops_after_max_fails(store, writes, monkeypatch):
+    _reads(monkeypatch, ("close", 90), ("close", 90))
+    writes["status"]["value"] = "error"
+    for _ in range(issue_redirect.MAX_FAILS + 2):
+        _run(store)
+    assert len(writes["calls"]) == issue_redirect.MAX_FAILS
+    assert issue_redirect.candidate(store.load_issue(1), "live") is None
+
+
+def test_a_blocked_close_is_not_tried_again(store, writes, monkeypatch):
+    _reads(monkeypatch, ("close", 90), ("close", 90))
+    writes["status"]["value"] = "blocked"
+    _run(store)
+    _run(store)
+    assert len(writes["calls"]) == 1 and "closed" not in store.load_issue(1).fix_public
+
+
+def test_a_new_comment_before_a_retried_close_reads_it_again(store, writes, monkeypatch):
+    models = _reads(monkeypatch, ("close", 90), ("close", 90), ("keep", 95))
+    writes["status"]["value"] = "error"
+    _run(store)
+    writes["comments"]["text"] = "drive-by (user): actually I self-host this"
+    writes["status"]["value"] = "executed"
+    _run(store)
+    assert len(models) == 3 and len(writes["calls"]) == 1
+    assert "closed" not in store.load_issue(1).fix_public
+
+
 def test_a_live_pass_without_the_bots_token_does_nothing(store, writes, monkeypatch):
     models = _reads(monkeypatch, ("close", 90), ("close", 90))
     monkeypatch.setattr("pipeline.bot_token.get", lambda: None)
@@ -216,3 +245,36 @@ def test_the_profile_parses_redirects_and_refuses_bad_ones():
                 {"id": "x", "match_terms": ["a"], "close_when": "c", "redirect": "r", "z": 1}):
         with pytest.raises(SystemExit):
             profile.parse_profile({"version": 1, "issue_redirects": [bad]}, "t")
+
+
+def test_a_redirect_that_trips_the_comment_guard_is_not_posted(store, writes, monkeypatch):
+    _reads(monkeypatch, ("close", 90), ("close", 90))
+    bad = profile.IssueRedirect(**{**RULE.__dict__, "redirect": "Ask @support, this fixes #3."})
+    monkeypatch.setattr(profile, "active", lambda: profile.RepoProfile(issue_redirects=(bad,)))
+    assert _run(store) == [] and writes["calls"] == []
+    linked = profile.IssueRedirect(**{**RULE.__dict__, "redirect": "See https://example.com/help."})
+    monkeypatch.setattr(profile, "active", lambda: profile.RepoProfile(issue_redirects=(linked,)))
+    _run(store)
+    assert len(writes["calls"]) == 1
+
+
+def test_refresh_reads_issues_the_redirect_sweep_tracks(store, monkeypatch):
+    from issue_triage import fetch_issues, issue_ingest, public_loop
+    from pipeline import gh
+
+    monkeypatch.setenv("TRIAGE_ISSUE_FIX_PUBLIC", "off")
+    monkeypatch.setenv("TRIAGE_ISSUE_REDIRECT", "dry-run")
+    public_loop._refreshed.clear()
+    store.edit_issue(1).record_fix_public({"redirect_check": {"ok": False, "reads": []}})
+    raws = [{"number": 1, "title": "Crash", "body": "", "user": {"login": "a"},
+             "author_association": "NONE"},
+            {"number": 2, "title": "Cloud tenant down", "body": "", "user": {"login": "b"},
+             "author_association": "NONE"},
+            {"number": 3, "title": "Crash", "body": "", "user": {"login": "c"},
+             "author_association": "NONE"}]
+    monkeypatch.setattr(gh, "gh_list", lambda path, **kw: raws)
+    fetched: list[list[int]] = []
+    monkeypatch.setattr(fetch_issues, "fetch_numbers", lambda ns: fetched.append(ns) or [])
+    monkeypatch.setattr(issue_ingest, "ingest_records", lambda *a: None)
+    public_loop.refresh(store, now=NOW)
+    assert fetched == [[1, 2]]

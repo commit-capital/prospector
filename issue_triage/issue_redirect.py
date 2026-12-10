@@ -16,12 +16,18 @@ MIN_CONFIDENCE; the second read runs only once the first does. The verdict is
 recorded as `redirect_check` on the issue's `fix_public`, stamped with the
 content it read (`Issue.content_updated_at`) and the rule's fingerprint, so an
 unchanged issue under an unchanged rule is never read again, and an edit, a
-new comment or a reworded rule reads it afresh.
+new comment or a reworded rule reads it afresh. `public_loop.refresh` keeps
+these issues current: it ingests each updated issue that mentions a rule's
+terms or carries a verdict. A held verdict whose close is retried in a later
+pass is read again if the comments changed since.
 
 The close goes through `executor.auto_close_issue` as the bot, `not planned`,
 with `public_comments.redirected`, which quotes the rule's `redirect` and adds
 no agent text. It is recorded as `closed`, so `close_out`'s daily cap counts it
-and `close_out.watch` marks its author's reply `disputed`. It follows
+and `close_out.watch` marks its author's reply `disputed`. A failed write is
+retried up to MAX_FAILS times; a refused one (`executor.auto_close_gate`)
+is not, and a rule whose comment fails `public_comments.problems` (a link
+aside) closes nothing. It follows
 `settings.issue_redirect` alone: `off` reads nothing, `dry-run` records and
 notes each close under `fix_public.dry`, and `live` closes.
 """
@@ -97,12 +103,16 @@ def fingerprint(rule: profile.IssueRedirect) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 
-def rule_for(issue: Issue) -> profile.IssueRedirect | None:
-    """The first of the profile's rules whose terms issue `issue` mentions."""
-    text = f"{issue.title or ''}\n{issue.body or ''}"
+def rule_in(title: str, body: str) -> profile.IssueRedirect | None:
+    """The first of the profile's rules whose terms `title` or `body` mention."""
+    text = f"{title}\n{body}"
     return next((r for r in profile.active().issue_redirects
                  if any(re.search(rf"(?i)(?<!\w){re.escape(t)}(?!\w)", text)
                         for t in r.match_terms)), None)
+
+
+def rule_for(issue: Issue) -> profile.IssueRedirect | None:
+    return rule_in(issue.title or "", issue.body or "")
 
 
 def _stamp(issue: Issue) -> str:
@@ -135,6 +145,10 @@ def _current(view: dict, issue: Issue, rule: profile.IssueRedirect) -> dict:
 
 def _unread(check: dict) -> bool:
     return "reads" not in check and int(check.get("fails") or 0) < MAX_FAILS
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def _comments(n: int) -> str:
@@ -182,11 +196,17 @@ def holds(r: dict) -> bool:
 
 
 def judge(issue: Issue, rule: profile.IssueRedirect, clone: Path) -> dict:
-    """Two independent reads of issue `issue` under `rule`: {"ok", "reads"}.
+    """Two independent reads of issue `issue` under `rule`: {"ok", "reads",
+    "comments"}, the last a digest of the comments they read.
     An agent outage, a declined prompt or a GitHub that does not answer
     propagate."""
     title, body = issue.title or "", issue.body or ""
     comments = _comments(issue.number)
+    return {**_reads(rule, clone, title, body, comments), "comments": _digest(comments)}
+
+
+def _reads(rule: profile.IssueRedirect, clone: Path, title: str, body: str,
+           comments: str) -> dict:
     reads: list[dict] = []
     for model in (FIRST_MODEL, settings.issue_fix_review_model()):
         reads.append(read(clone, rule, title=title, body=body, comments=comments, model=model))
@@ -198,6 +218,25 @@ def judge(issue: Issue, rule: profile.IssueRedirect, clone: Path) -> dict:
 def _note(store: IssueStore, n: int, text: str) -> None:
     store.edit_issue(n).append_fix_thread({"at": storekit.now(), "by": "redirect",
                                            "kind": "note", "text": text})
+
+
+def _failed(store: IssueStore, n: int, mode: str, check: dict, why: str) -> None:
+    """Count a read or write that failed for a reason not the issue's; past
+    MAX_FAILS on one version of it, it is left until it changes."""
+    fails = int(check.get("fails") or 0) + 1
+    held = {**check, "fails": fails, "last_error": why[:300]}
+    if fails >= MAX_FAILS and "reads" in check:
+        held["ok"] = False
+    public_loop.record_view(store, n, mode, redirect_check=held)
+    _note(store, n, f"Redirecting this failed ({why[:300]}); "
+          + ("leaving it until it changes." if fails >= MAX_FAILS else "retrying later."))
+
+
+def problems(rule: profile.IssueRedirect) -> list[str]:
+    """Why `rule`'s close comment may not be posted (`public_comments.problems`),
+    a link aside: the redirect is the operator's own text."""
+    body = public_comments.redirected(1, rule.id, rule.redirect)
+    return [p for p in public_comments.problems(body) if "link" not in p]
 
 
 def close_one(store: IssueStore, issue: Issue, *, mode: str, base: prove.PinnedBase,
@@ -216,6 +255,13 @@ def close_one(store: IssueStore, issue: Issue, *, mode: str, base: prove.PinnedB
             return False
         stamp, rules_sha = _stamp(leased), fingerprint(rule)
         check = _current(public_loop.mode_view(leased.fix_public, mode), leased, rule)
+        if check.get("ok"):
+            try:
+                if _digest(_comments(n)) != check.get("comments"):
+                    check = {}
+            except RuntimeError as e:
+                _failed(store, n, mode, check, str(e))
+                return True
         if _unread(check):
             try:
                 found = judge(leased, rule, base.clone)
@@ -224,13 +270,8 @@ def close_one(store: IssueStore, issue: Issue, *, mode: str, base: prove.PinnedB
             except headless_agent.AgentDeclined as e:
                 found = {"ok": False, "reads": [], "why": f"the agent declined: {e}"}
             except Exception as e:
-                fails = int(check.get("fails") or 0) + 1
-                public_loop.record_view(store, n, mode, redirect_check={
-                    "content": stamp, "rule": rules_sha, "fails": fails,
-                    "last_error": str(e)[:300]})
-                _note(store, n, f"Could not judge this under redirect rule `{rule.id}` ({e}); "
-                      + ("leaving it until it changes." if fails >= MAX_FAILS
-                         else "retrying later."))
+                _failed(store, n, mode, {**check, "content": stamp, "rule": rules_sha},
+                        f"the reads could not run: {e}")
                 return True
             check = {"content": stamp, "rule": rules_sha, "id": rule.id, "at": storekit.now(),
                      "base_sha": base.sha, **found}
@@ -253,9 +294,13 @@ def close_one(store: IssueStore, issue: Issue, *, mode: str, base: prove.PinnedB
                 "evidence": {"reads": check.get("reads"), "base_sha": check.get("base_sha")}})
             _note(store, n, f"Dry run: would close this under redirect rule `{rule.id}`."
                   if status == "dry-run" else f"Closed this under redirect rule `{rule.id}`.")
-        else:
+        elif status == "blocked":
+            public_loop.record_view(store, n, mode, redirect_check={
+                **check, "ok": False, "why": str(res.get("detail") or "blocked")})
             _note(store, n, f"Did not close this under redirect rule `{rule.id}`: "
                             f"{res.get('detail')}.")
+        else:
+            _failed(store, n, mode, check, str(res.get("detail") or status))
         return True
     finally:
         public_loop.release(store, n)
@@ -273,7 +318,12 @@ def run(store: IssueStore, issues: dict[int, Issue], *, may_run: Callable[[], bo
     if (mode == "off" or not profile.active().issue_redirects
             or (mode == "live" and not bot_token.available())):
         return []
-    picks = [(n, i) for n, i in sorted(issues.items(), reverse=True) if candidate(i, mode)]
+    refused = {r.id for r in profile.active().issue_redirects if problems(r)}
+    if refused:
+        print(f"[issue-redirect] rules whose comment fails the guard: {sorted(refused)}",
+              flush=True)
+    picks = [(n, i) for n, i in sorted(issues.items(), reverse=True)
+             if (rule := candidate(i, mode)) and rule.id not in refused]
     midnight = storekit.utc_midnight().isoformat(timespec="seconds")
     room = close_out.DAILY_CAP - store.closed_out_since(midnight, dry=mode == "dry-run")
     picks = picks[:max(0, min(BATCH, room))]
