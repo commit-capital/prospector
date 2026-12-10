@@ -915,6 +915,25 @@ def test_merge_continue_refuses_markers_and_stray_edits(monkeypatch, tmp_path):
     assert resubmit._read_meta(42)["phase"] == "ready"
 
 
+def test_merge_continue_commits_the_refreshed_pins_and_nothing_else(monkeypatch, tmp_path):
+    from pipeline import profile
+    pin = profile.BlobPins(manifest="pins.json", roots=("one.txt",))
+    monkeypatch.setattr(profile, "active", lambda: profile.RepoProfile(
+        autofix=profile.AutofixPolicy(blob_pins=(pin,))))
+    repos = _make_rebase_repos(tmp_path)
+    _wire_merge(monkeypatch, tmp_path, repos)
+    resubmit.cmd_prepare(42, merge=True)
+    wt = resubmit._worktree(42)
+    (wt / "one.txt").write_text("resolved one\n")
+    (wt / "pins.json").write_text('{"inputs": {}}\n')
+    (wt / "stray.txt").write_text("agent wandered\n")
+    assert resubmit.cmd_continue(42) == 10
+    (wt / "stray.txt").unlink()
+    assert resubmit.cmd_continue(42) == 0
+    pins = json.loads(_git(wt, "show", "HEAD:pins.json").stdout)
+    assert pins == {"inputs": {"one.txt": _git(wt, "rev-parse", "HEAD:one.txt").stdout.strip()}}
+
+
 def test_merge_diff_when_ready_is_change_relative_to_base(monkeypatch, tmp_path, capsys):
     repos = _make_rebase_repos(tmp_path)
     _wire_merge(monkeypatch, tmp_path, repos)

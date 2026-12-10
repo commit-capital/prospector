@@ -72,6 +72,16 @@ class HarnessPolicy:
 AUTOFIX_GATES: tuple[str, ...] = ("ci", "review", "objection", "design")
 
 
+# A committed JSON manifest whose `key` object maps every file under `roots`
+# to its git blob SHA-1, which the repository's CI checks; the fix and resolve
+# lanes rewrite it after authoring (pipeline/blob_pins.py).
+@dataclass(frozen=True)
+class BlobPins:
+    manifest: str
+    roots: tuple[str, ...]
+    key: str = "inputs"
+
+
 # Autofix policy: the surfaces the push bot keeps its hands off, and the failing
 # gates an agent may author against. deny_globs ranks effort and blast radius,
 # not trust — the security boundary is the threat verdict, the security review,
@@ -83,6 +93,7 @@ AUTOFIX_GATES: tuple[str, ...] = ("ci", "review", "objection", "design")
 class AutofixPolicy:
     deny_globs: tuple[str, ...] = ()
     fixable_gates: tuple[str, ...] = ()
+    blob_pins: tuple[BlobPins, ...] = ()
 
 
 # The files a repository keeps for its contributors, human and AI, that every
@@ -346,7 +357,8 @@ def _parse_codeowners(raw: object, source: str) -> CodeownersPolicy:
 
 
 def _parse_autofix(raw: object, source: str) -> AutofixPolicy:
-    section = _require_object(raw, source, "autofix", {"deny_globs", "fixable_gates"})
+    section = _require_object(raw, source, "autofix",
+                              {"deny_globs", "fixable_gates", "blob_pins"})
     gates = _parse_str_list(section.get("fixable_gates", []), source, "autofix.fixable_gates")
     unknown = sorted(set(gates) - set(AUTOFIX_GATES))
     if unknown:
@@ -355,7 +367,28 @@ def _parse_autofix(raw: object, source: str) -> AutofixPolicy:
     return AutofixPolicy(
         deny_globs=_parse_str_list(section.get("deny_globs", []), source, "autofix.deny_globs"),
         fixable_gates=gates,
+        blob_pins=_parse_blob_pins(section.get("blob_pins", []), source),
     )
+
+
+def _parse_blob_pins(raw: object, source: str) -> tuple[BlobPins, ...]:
+    if not isinstance(raw, list):
+        raise _fail(source, "autofix.blob_pins", "must be a list")
+    out: list[BlobPins] = []
+    for i, item in enumerate(raw):
+        where = f"autofix.blob_pins[{i}]"
+        entry = _require_object(item, source, where, {"manifest", "roots", "key"})
+        roots = _parse_str_list(entry.get("roots"), source, f"{where}.roots")
+        if not roots:
+            raise _fail(source, f"{where}.roots", "must name at least one path")
+        key = entry.get("key", BlobPins.key)
+        if not isinstance(key, str) or not key:
+            raise _fail(source, f"{where}.key", "must be a non-empty string")
+        out.append(BlobPins(
+            manifest=_parse_repo_path(entry.get("manifest"), source, f"{where}.manifest"),
+            roots=tuple(_parse_repo_path(r, source, f"{where}.roots") for r in roots),
+            key=key))
+    return tuple(out)
 
 
 def _parse_authoring(raw: object, source: str) -> AuthoringPolicy:

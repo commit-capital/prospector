@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -898,6 +899,49 @@ def test_an_authored_fix_parks_with_its_rationale_and_pushes_nothing(store, monk
     assert req["result"]["review_verdict"]["verdict"] == "safe"
     assert req["result"]["message"] == "Bound the retry loop"
     assert not _pushed(probe)
+
+
+def test_an_authored_fix_discloses_the_pins_the_host_refreshed(store, monkeypatch):
+    _queue_fix()
+    probe = _fix_probe()
+    probe.overrides["diff"] = (0, "diff --git a/a.ts b/a.ts\n+x\n"
+                                  "diff --git a/tests/pins.json b/tests/pins.json\n+y")
+    monkeypatch.setattr(fix_worker, "_resubmit", probe)
+    _authored(monkeypatch)
+    _reviewed(monkeypatch)
+    refreshed: list[str] = []
+
+    def refresh(wt):
+        refreshed.append(wt)
+        return ["tests/pins.json"]
+    monkeypatch.setattr(fix_worker.blob_pins, "refresh", refresh)
+
+    fix_worker.run_one(1)
+
+    req = store.load_pr(1).fix_request
+    assert refreshed == ["/wt"]
+    assert req["result"]["changes"] == [
+        {"path": "a.ts", "rationale": "added a cap"},
+        {"path": "tests/pins.json", "rationale": fix_worker.blob_pins.RATIONALE}]
+    assert req["status"] == "awaiting-review"
+
+
+def test_a_pin_refresh_git_cannot_read_fails_the_fix(store, monkeypatch):
+    _queue_fix()
+    probe = _fix_probe()
+    monkeypatch.setattr(fix_worker, "_resubmit", probe)
+    _authored(monkeypatch)
+    _reviewed(monkeypatch)
+
+    def refresh(wt):
+        raise subprocess.CalledProcessError(128, ["git", "ls-files"])
+    monkeypatch.setattr(fix_worker.blob_pins, "refresh", refresh)
+
+    fix_worker.run_one(1)
+
+    req = store.load_pr(1).fix_request
+    assert req["status"] == "failed" and "blob pins" in req["error"]
+    assert ("abort",) in probe.calls and not _pushed(probe)
 
 
 def test_an_authored_fix_keeps_the_checks_the_agent_ran(store, monkeypatch, tmp_path):
@@ -3053,6 +3097,22 @@ class TestResolveContinuationMechanics:
         first, *second = calls["reviews"]
         assert "follow_up" not in first
         assert second and all(kw["follow_up"].endswith("+follow") for kw in second)
+
+    def test_the_follow_up_carries_the_pins_it_moved(self, store, monkeypatch, tmp_path):
+        wt = self._parked(store, tmp_path)
+        unsafe = {"verdict": "unsafe", "reason": "drops the deletion", "concerns": []}
+        safe = {"verdict": "safe", "reason": "ok", "concerns": []}
+        calls = self._fakes(monkeypatch, wt, [unsafe, safe, safe])
+        disclosed: list = []
+        monkeypatch.setattr(fix_worker.author_fix, "assert_disclosed",
+                            lambda c, paths: disclosed.append([x["path"] for x in c]))
+        refreshed_at: list[int] = []
+        monkeypatch.setattr(fix_worker.blob_pins, "refresh", lambda w: refreshed_at.append(
+            len(calls["resubmit"])) or ["tests/pins.json"])
+        fix_worker.review_parked_resolve(1)
+        commit = next(i for i, a in enumerate(calls["resubmit"]) if a[0] == "commit")
+        assert refreshed_at == [commit]
+        assert disclosed == [["two.txt", "tests/pins.json"]]
 
     def test_a_failing_compile_after_the_continuation_discards_and_parks(
             self, store, monkeypatch, tmp_path):
