@@ -30,7 +30,8 @@ with `409 {"unconfigured": true}`.
   (`executor.live_possible`). Executor writes, dry-runs included, go to the
   Activity log. Widening any allowlist needs security-focused tests.
 - **Issue closes are operator-directed**, except `issue_triage/close_out.py`'s
-  through `close_bot_run`, which never closes a maintainer's issue.
+  and `issue_triage/issue_redirect.py`'s through `close_bot_run`, which never
+  close a maintainer's issue.
 - **The bot files issues only as sub-issues of a report** (`issue_triage/subissues.py`,
   through `subissue_bot_run`), never on a maintainer's issue.
 - **Unattended abandoned-PR closes** are decided by `gates.abandoned_close`
