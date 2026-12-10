@@ -845,14 +845,34 @@ def _stamp(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _redirect_tracked(store: IssueStore, raws: list[dict]) -> set[int]:
+    """The issues among `raws` the redirect sweep (`issue_redirect`) reads:
+    those that mention a rule's terms, and those it judged or closed."""
+    from issue_triage import issue_redirect
+
+    if settings.issue_redirect() == "off":
+        return set()
+    out = {int(r["number"]) for r in raws
+           if issue_redirect.rule_in(str(r.get("title") or ""), str(r.get("body") or ""))}
+    rest = [int(r["number"]) for r in raws if int(r["number"]) not in out]
+    if rest:
+        paths = [("fix_public", "closed"), ("fix_public", "redirect_check"),
+                 ("fix_public", "dry", "redirect_check")]
+        out |= {row["issue"] for row, values in store.issue_rows(paths, numbers=rest)
+                if any(values)}
+    return out
+
+
 def refresh(store: IssueStore, *, now: datetime | None = None) -> int:
     """Ingest the in-scope issues GitHub reports as updated since the last pass
     (REFRESH_LOOKBACK back on the first), each re-read through
     fetch_issues.fetch_numbers so its content time tells the bot's comments from
-    a person's. Their stored candidate links stay as they are. Returns how many
-    it wrote; an unanswered read writes nothing and the next pass reads the same
-    window again."""
-    if settings.issue_fix_public() == "off":
+    a person's. The issues the redirect sweep reads are refreshed too, under
+    `settings.issue_redirect` alone. Their stored candidate links stay as they
+    are. Returns how many it wrote; an unanswered read writes nothing and the
+    next pass reads the same window again."""
+    public = settings.issue_fix_public() != "off"
+    if not public and settings.issue_redirect() == "off":
         return 0
     now = now or datetime.now(timezone.utc)
     since = _refreshed.get("since") or _stamp(now - REFRESH_LOOKBACK)
@@ -865,8 +885,9 @@ def refresh(store: IssueStore, *, now: datetime | None = None) -> int:
         raws += batch
         if len(batch) < REFRESH_PAGE:
             break
-    numbers = [int(r["number"]) for r in raws
-               if not fetch_issues.is_pull_request(r) and _raw_in_scope(r)]
+    raws = [r for r in raws if not fetch_issues.is_pull_request(r)]
+    numbers = sorted({int(r["number"]) for r in raws if public and _raw_in_scope(r)}
+                     | _redirect_tracked(store, raws))
     keep = fetch_issues.fetch_numbers(numbers)
     if keep is None:
         return 0

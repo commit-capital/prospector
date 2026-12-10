@@ -171,6 +171,18 @@ def closed_out(issue: int, key: str, kind: str, reason: object, tests: list[str]
     return _finish(issue, key, lines)
 
 
+def redirected(issue: int, rule: str, redirect: str) -> str:
+    """The comment when Prospector closes issue `issue` under the profile's
+    redirect `rule` (`issue_redirect`). `redirect` is the operator's own
+    words from the profile, quoted as written; no agent text appears."""
+    return _finish(issue, f"redirect-{rule}", [
+        "Thanks for the report! Prospector's automated triage read it and it looks like "
+        "something this repository's issue tracker can't fix.", "", redirect, "",
+        "Closing it here as not planned. If this is wrong and the problem is in this "
+        "repository's code, please reply here saying so, and a maintainer will take "
+        "another look."])
+
+
 def problems(body: str) -> list[str]:
     """Why a rendered comment may not be posted; empty when it may."""
     return dispute_question.problems(body)

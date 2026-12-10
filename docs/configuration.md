@@ -43,6 +43,14 @@ covers as `close-wontfix`, and `pipeline/product_fit.py` screens standalone
 PRs against the same rules. The close comment quotes the rule's `redirect`.
 Editing the rules re-screens the standalone PRs, a batch of them each analyze run; a PR closed by a rule that no longer exists goes back to its ordinary route.
 
+`issue_redirects` lists issues that belong somewhere other than the
+repository's tracker, such as a hosted service's support. Each rule is an `id`,
+the `match_terms` that pick the issues agents read, what it closes
+(`close_when`), what it keeps open (`keep_when`), and the words that send the
+author on (`redirect`), quoted in the close comment as written. Two agent reads
+must both find an issue is what the rule closes; `TRIAGE_ISSUE_REDIRECT` keeps
+it a dry run until set to `live` (`issue_triage/issue_redirect.py`).
+
 Every worker queue — security review, verification, autofix, and the issue-fix
 lane — takes a maintainer's PR or issue ahead of all other work. A maintainer is
 a human author GitHub reports as the repository's `OWNER`, an organization

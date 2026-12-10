@@ -236,7 +236,7 @@ def watch(store: IssueStore) -> int:
     """Read the replies on each issue Prospector closed since it was last
     updated: the author's marks the close `disputed`, and a reopened issue
     is noted. How many issues it acted on."""
-    if settings.issue_fix_public() == "off":
+    if settings.issue_fix_public() == "off" and settings.issue_redirect() == "off":
         return 0
     acted = 0
     for issue in store.fix_issues().values():

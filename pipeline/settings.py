@@ -390,6 +390,15 @@ def issue_subissues() -> str:
     return value if value in ("off", "dry-run", "live") else "dry-run"
 
 
+def issue_redirect() -> str:
+    """What the issue-fix worker does with an issue the profile's
+    `issue_redirects` send elsewhere (`issue_triage.issue_redirect`): `dry-run`
+    (the default) judges it and notes the close, `live` closes it, `off`
+    neither."""
+    value = os.environ.get("TRIAGE_ISSUE_REDIRECT", "dry-run").strip().lower()
+    return value if value in ("off", "dry-run", "live") else "dry-run"
+
+
 def issue_fix_public() -> str:
     """What the issue-fix worker writes on GitHub for an issue in the public
     loop's scope (`issue_triage.public_loop`): `live` (the default) sets its

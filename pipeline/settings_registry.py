@@ -82,6 +82,11 @@ SETTINGS: tuple[Setting, ...] = (
             "Once an issue-fix pull request for one of a report's several requests merges, "
             "file each other request as a sub-issue of the report: live, dry-run (notes "
             "only), or off.", editable=True, choices=("live", "dry-run", "off")),
+    Setting("TRIAGE_ISSUE_REDIRECT", "behavior", "choice", "Redirect misfiled issues",
+            "dry-run",
+            "Close each issue that two agent reads find belongs where the profile's "
+            "issue_redirects send it, pointing its author there: live, dry-run (notes "
+            "only), or off.", editable=True, choices=("live", "dry-run", "off")),
     Setting("TRIAGE_ISSUE_FIX_PUBLIC_SCOPE", "behavior", "choice",
             "Issues fixed on GitHub", "maintainers",
             "Which issues the GitHub loop serves: the ones maintainers filed, all, or "

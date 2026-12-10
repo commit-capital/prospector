@@ -13,8 +13,8 @@ hour (`poll_replies`); every ten minutes it follows up its open pull requests
 the in-scope issues updated since, starts another attempt where a reply or an
 edited report calls for one, and brings GitHub in line with their attempts
 (`issue_triage.public_loop`, as `TRIAGE_ISSUE_FIX_PUBLIC` allows), closing the
-issues the triage found not here or already fixed (`issue_triage.close_out`);
-and, with
+issues the triage found not here or already fixed (`issue_triage.close_out`)
+and those the profile sends elsewhere (`issue_triage.issue_redirect`); and, with
 `TRIAGE_ISSUE_FIX_HUNT=1` and a slot free, it queues one `solve` for a fresh
 issue (`hunt`) within `settings.issue_fix_hunt_budget()` a UTC day, from the
 issues the triage judged fixable (`triage`, TRIAGE_BATCH of the newest before
@@ -53,6 +53,7 @@ from issue_triage import (
     fixability,
     followup,
     issue_freshness,
+    issue_redirect,
     public_loop,
     subissues,
 )
@@ -622,15 +623,24 @@ def _close_out(store: IssueStore) -> None:
                       may_run=_capacity_open)
 
 
+def _redirect(store: IssueStore) -> None:
+    """`issue_redirect.run` over the app's issue snapshot, its reads running
+    only while the lane's AI capacity is open."""
+    from prospector_app.backend import issue_data
+
+    with _metered():
+        issue_redirect.run(store, issue_data.issues(), may_run=_capacity_open)
+
+
 def _every_ten_minutes(store: IssueStore) -> None:
     """Follow up the open proposals, then refresh the in-scope issues, answer
     the replies, read the replies on issues Prospector closed, bring GitHub in
-    line with them, and close the issues the triage found not here or already
-    fixed; one step failing leaves the others to run, and an agent outage trips
+    line with them, close the issues the triage found not here or already
+    fixed, and redirect the issues the profile sends elsewhere; one step failing leaves the others to run, and an agent outage trips
     the lanes and ends the pass."""
     try:
         for step in (_follow_up, public_loop.refresh, _answer_replies, close_out.watch,
-                     public_loop.sync, _close_out):
+                     public_loop.sync, _close_out, _redirect):
             try:
                 step(store)
             except headless_agent.AgentUnavailable as e:
