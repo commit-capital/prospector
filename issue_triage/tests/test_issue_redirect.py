@@ -21,7 +21,7 @@ RULE = profile.IssueRedirect(
 
 
 def _save(store: IssueStore, n: int, *, title: str = "Cloud tenant is down",
-          body: str = "My Paperclip Cloud workspace returns 502.", association: str = "NONE",
+          body: str = "My hosted Cloud workspace returns 502.", association: str = "NONE",
           updated: str = "2026-12-09T00:00:00Z") -> None:
     store.save_issue({"issue": n, "meta": {"title": title, "state": "open", "body": body,
                                            "updated_at": updated, "author": "drive-by",
