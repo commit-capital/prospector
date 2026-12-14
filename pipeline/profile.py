@@ -132,6 +132,19 @@ class ProductScope:
     rules: tuple[ScopeRule, ...] = ()
 
 
+# An issue that belongs elsewhere (`issue_triage/issue_redirect.py`): an issue
+# mentioning one of `match_terms` is read by agents, closed when they find it
+# is what `close_when` describes and not what `keep_when` does, and its author
+# pointed to `redirect`, which the close comment quotes as written.
+@dataclass(frozen=True)
+class IssueRedirect:
+    id: str
+    match_terms: tuple[str, ...]
+    close_when: str
+    redirect: str
+    keep_when: str = ""
+
+
 # The issue-fix lane's full-suite repository contract: the stabilized-wrapper
 # script the plan derives from, the vitest project its serialized/general-server
 # suites run under, an optional preflight npm script, and the names of the
@@ -262,6 +275,7 @@ class RepoProfile:
     autofix: AutofixPolicy = AutofixPolicy()
     authoring: AuthoringPolicy = AuthoringPolicy()
     product_scope: ProductScope = ProductScope()
+    issue_redirects: tuple[IssueRedirect, ...] = ()
 
     def subsystem_names(self) -> list[str]:
         """Accepted subsystem values, ending with the catch-all "other"."""
@@ -431,6 +445,34 @@ def _parse_product_scope(raw: object, source: str) -> ProductScope:
     return ProductScope(core=core.strip(), rules=tuple(rules))
 
 
+def _parse_issue_redirects(raw: object, source: str) -> tuple[IssueRedirect, ...]:
+    if not isinstance(raw, list):
+        raise _fail(source, "issue_redirects", "must be a list")
+    out: list[IssueRedirect] = []
+    for i, item in enumerate(raw):
+        where = f"issue_redirects[{i}]"
+        entry = _require_object(item, source, where,
+                                {"id", "match_terms", "close_when", "keep_when", "redirect"})
+        text = {k: entry.get(k, "" if k == "keep_when" else None)
+                for k in ("id", "close_when", "keep_when", "redirect")}
+        for k, v in text.items():
+            if not isinstance(v, str) or (k != "keep_when" and not v.strip()):
+                raise _fail(source, where, f"{k} must be a non-empty string")
+        rid = str(text["id"])
+        if not _NAME_RE.match(rid):
+            raise _fail(source, where, f"id {rid!r} must be a lowercase slug ([a-z0-9-])")
+        if rid in {r.id for r in out}:
+            raise _fail(source, where, f"duplicate id {rid!r}")
+        terms = _parse_str_list(entry.get("match_terms"), source, f"{where}.match_terms")
+        if not terms or not all(t.strip() for t in terms):
+            raise _fail(source, where, "match_terms must name at least one non-empty term")
+        out.append(IssueRedirect(id=rid, match_terms=terms,
+                                 close_when=str(text["close_when"]).strip(),
+                                 keep_when=str(text["keep_when"]).strip(),
+                                 redirect=str(text["redirect"]).strip()))
+    return tuple(out)
+
+
 def _parse_test_paths(raw: object, source: str) -> TestPaths:
     """Parse the test_paths section. An omitted field keeps the generic pattern
     (the TestPaths dataclass default) — an empty test-path regex is never
@@ -584,7 +626,8 @@ _SECTIONS: tuple[str, ...] = (
     "subsystems", "risk_tiers", "codeowners", "trusted_authors",
     "feature_labels",
     "priority_authors", "automation_bots", "dependency_manifests", "test_paths", "artifact_rules",
-    "harness", "verify", "autofix", "authoring", "product_scope")
+    "harness", "verify", "autofix", "authoring", "product_scope",
+    "issue_redirects")
 
 
 def parse_profile(payload: object, source: str) -> RepoProfile:
@@ -627,6 +670,8 @@ def parse_profile(payload: object, source: str) -> RepoProfile:
         if "authoring" in doc else AuthoringPolicy(),
         product_scope=_parse_product_scope(doc["product_scope"], source)
         if "product_scope" in doc else ProductScope(),
+        issue_redirects=_parse_issue_redirects(doc["issue_redirects"], source)
+        if "issue_redirects" in doc else (),
     )
 
 

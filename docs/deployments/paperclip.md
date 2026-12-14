@@ -71,3 +71,22 @@ the standalone product-fit screen close such PRs as `close-wontfix`:
   ]
 }
 ```
+
+## Issue redirects
+
+Paperclip Cloud, the maintainers' hosted service, is supported in its own app,
+and its code is not in this repository. The maintainers asked that Cloud
+problems filed here be closed and pointed to the in-app support link. The
+`issue_redirects` section of `profile.json` says so, and
+`issue_triage/issue_redirect.py` closes such issues once two agent reads agree
+(`TRIAGE_ISSUE_REDIRECT`, dry-run by default):
+
+```json
+"issue_redirects": [
+  {"id": "hosted-cloud",
+   "match_terms": ["cloud"],
+   "close_when": "the problem is in the hosted Paperclip Cloud service, whose code is not in this repository: a Cloud tenant or workspace that is down or misbehaving, signing in to or enrolling with Cloud on the service's side, Cloud billing or accounts, or the Cloud connector broker or another server-side Cloud component.",
+   "keep_when": "the reporter runs Paperclip themselves and the problem is in this repository's code or configuration, including this repository's own code that connects a self-hosted install to Cloud (such as an enrollment address built from PAPERCLIP_PUBLIC_URL), or 'cloud' means a cloud provider or a cloud VM.",
+   "redirect": "Paperclip Cloud is supported in the app itself: please use the Support link at the top right of the Cloud UI so the Cloud team can help."}
+]
+```
