@@ -2,6 +2,7 @@
 
 import { markReachable, isProxyDown } from "./health";
 import { HttpError } from "./httpError";
+import { postBatch, postSse } from "./postSse";
 import { withReadSlot } from "./readSlots";
 
 export type Safety = "GREEN" | "YELLOW" | "RED" | null;
@@ -350,6 +351,7 @@ export interface BulkResult {
   action: string;
   status: string;
   detail: string;
+  bookkeeping_error?: string;
   job_id?: number;
 }
 
@@ -1420,32 +1422,6 @@ async function getJson<T>(url: string): Promise<T> {
   return r.json();
 }
 
-/** POST `body` to an SSE endpoint and hand each frame's event name and raw
- *  data to `onEvent`, resolving when the stream ends. */
-async function postSse(url: string, body: unknown, onEvent: (event: string, data: string) => void): Promise<void> {
-  const resp = await fetch(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  if (!resp.ok || !resp.body) throw new HttpError(url, resp.status);
-  const reader = resp.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    // sse_starlette frames are CRLF-delimited; normalize so the blank-line
-    // split works regardless of the server's line endings.
-    buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n/g, "\n");
-    const frames = buf.split("\n\n");
-    buf = frames.pop() ?? "";
-    for (const f of frames) {
-      const ev = /event: (\w+)/.exec(f)?.[1];
-      const data = /data: (.*)/s.exec(f)?.[1];
-      if (ev && data) onEvent(ev, data);
-    }
-  }
-}
-
 export interface ActivityScopeParams {
   prAuthor?: string;
   operator?: string;
@@ -2022,7 +1998,7 @@ export type IssueCloseItem =
   | { issue: number; action: "close"; disposition: IssueDisposition; comment: string; fixed_by?: number; canonical?: number }
   | { issue: number; action: "close-dup"; canonical: number; comment?: string }
   | { issue: number; action: "close-fixed"; fixed_by: number; comment?: string };
-export interface IssueExecResult { issue: number; action: string; status: string; detail: string; canonical?: number | null; forced?: boolean }
+export interface IssueExecResult { issue: number; action: string; status: string; detail: string; bookkeeping_error?: string; canonical?: number | null; forced?: boolean }
 
 export type AlertSource = "code-scanning" | "dependabot" | "secret-scanning";
 export type AlertState = "open" | "dismissed" | "fixed";
@@ -2544,24 +2520,10 @@ export const api = {
     });
     return r.json() as Promise<IssueExecResult>;
   },
-  // Results stream in the order the closes finish. Every item gets exactly one:
-  // an issue the server never answered for reads as an error.
-  closeIssues: async (items: IssueCloseItem[], dryRun: boolean, onResult: (r: IssueExecResult) => void) => {
-    const pending = new Set(items.map((i) => i.issue));
-    let detail = "no result from the server";
-    try {
-      await postSse("/api/execute/issues/close", { items, dry_run: dryRun }, (ev, data) => {
-        if (ev === "error") detail = data;
-        if (ev !== "result") return;
-        const r = JSON.parse(data) as IssueExecResult;
-        pending.delete(r.issue);
-        onResult(r);
-      });
-    } catch (e) {
-      detail = String(e);
-    }
-    for (const issue of pending) onResult({ issue, action: "CLOSE_ISSUE", status: "error", detail });
-  },
+  closeIssues: (items: IssueCloseItem[], dryRun: boolean, onResult: (r: IssueExecResult) => void) =>
+    postBatch("/api/execute/issues/close", { items, dry_run: dryRun }, items.map((i) => i.issue),
+      (r) => r.issue, onResult,
+      (issue, status, detail) => ({ issue, action: "CLOSE_ISSUE", status, detail })),
   commentIssue: async (n: number, comment: string, dryRun: boolean) => {
     const r = await fetch(`/api/execute/issue/${n}/comment?dry_run=${dryRun}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -2684,11 +2646,8 @@ export const api = {
             comments?: Record<number, string>; canonical?: number;
             method?: string; reason?: string; tags?: string[]; reviewer?: string; dry_run: boolean },
     onResult: (r: BulkResult) => void,
-    onDone: (summary: Record<string, number>) => void,
-  ) => postSse("/api/execute/bulk", body, (ev, data) => {
-    if (ev === "result") onResult(JSON.parse(data) as BulkResult);
-    else if (ev === "done") onDone(JSON.parse(data).summary as Record<string, number>);
-  }),
+  ) => postBatch("/api/execute/bulk", body, body.prs, (r) => r.pr, onResult,
+    (pr, status, detail) => ({ pr, action: body.action, status, detail })),
 
   executeCluster: (
     items: Array<{ pr: number; action: string; comment?: string; reason?: string;
