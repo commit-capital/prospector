@@ -24,7 +24,6 @@ commands:
   triage-cluster   refresh one cluster's member facts + re-classify
   recluster        re-summarize + re-cluster one cluster's members
   security-review  3-lens adversarial security review of one PR
-  activity-backfill  reconstruct missing activity-log entries for bot closes (dry-run default)
   triage-backfill  judge the fixability of every huntable issue not yet triaged, while AI capacity allows
   feature-screen-backfill  screen every open feature request not yet screened or decided, while AI capacity allows
   backlog-sweep    bring stale author-finished PRs current, or ask their authors to rebase (dry-run default)
@@ -104,12 +103,6 @@ def _security_review(argv: list[str]) -> int:
     return security_review.main(argv)
 
 
-def _activity_backfill(argv: list[str]) -> int:
-    from prospector_app.backend import activity_backfill
-
-    return activity_backfill.main(argv)
-
-
 def _triage_backfill(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="prospector triage-backfill",
@@ -172,7 +165,6 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "triage-cluster": _triage_cluster,
     "recluster": _recluster,
     "security-review": _security_review,
-    "activity-backfill": _activity_backfill,
     "triage-backfill": _triage_backfill,
     "feature-screen-backfill": _feature_screen_backfill,
     "backlog-sweep": _backlog_sweep,
