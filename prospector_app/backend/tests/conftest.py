@@ -61,6 +61,14 @@ def _cold_data_snapshot(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_failed_reviews(monkeypatch):
+    """Each test starts with no PR parked by a failed review."""
+    from prospector_app.backend import verify_worker
+    monkeypatch.setattr(verify_worker, "security_failed", verify_worker._SkipSet())
+    monkeypatch.setattr(verify_worker, "design_failed", verify_worker._SkipSet())
+
+
+@pytest.fixture(autouse=True)
 def _no_merge_threat_rescan(monkeypatch):
     """Merge tests fake the store and the gate; the pre-merge threat rescan
     reads the real store, so it reads clean unless a test restores it

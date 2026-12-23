@@ -23,6 +23,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -154,7 +155,7 @@ def _flags(system_prompt: str | None, fs: Mapping[str, str]) -> list[str]:
     return flags
 
 
-_CONFIG_ERROR = "Error loading config.toml"
+_CONFIG_ERROR = re.compile(r"Error loading config\.toml|Error: unknown configuration field")
 _ABSENT_THREAD = "00000000-0000-0000-0000-000000000000"
 
 
@@ -175,9 +176,8 @@ def config_complaint(flags: list[str]) -> str | None:
         except (OSError, subprocess.SubprocessError) as error:
             return type(error).__name__
     output = result.stdout + result.stderr
-    if _CONFIG_ERROR not in output:
-        return None
-    return " ".join(output[output.index(_CONFIG_ERROR):].split())
+    refusal = _CONFIG_ERROR.search(output)
+    return " ".join(output[refusal.start():].split()) if refusal else None
 
 def _inner_command(command: str) -> str:
     try:

@@ -40,10 +40,8 @@ def worker(tmp_path, monkeypatch):
     monkeypatch.setattr(verify_worker.lane_health, "open_or_retest", lambda lane: True)
     monkeypatch.setattr(verify_worker.lane_health, "is_open", lambda lane: True)
     monkeypatch.setattr(verify_worker.lane_health, "capacity_open", lambda lane: True)
-    verify_worker.security_failed.clear()
     yield st
     verify_worker.shutdown(timeout=WAIT)
-    verify_worker.security_failed.clear()
 
 
 def test_a_running_verification_does_not_hold_a_security_review(worker, monkeypatch):

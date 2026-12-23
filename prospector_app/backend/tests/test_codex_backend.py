@@ -483,18 +483,24 @@ def test_ignoring_user_config_keeps_a_codex_home_mcp_server_unlaunched(tmp_path)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     subprocess.run(["git", "init", "-q", str(workspace)], check=True)
-    env = {**os.environ, "CODEX_HOME": str(tmp_path)}
+    # A local model endpoint lets the CLI start without a login. It and the proxy
+    # are a closed port, so nothing leaves the machine.
+    closed = "http://127.0.0.1:9"
+    env = {**os.environ, "CODEX_HOME": str(tmp_path), "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+           **{name: closed for proxy in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")
+              for name in (proxy, proxy.lower())}}
 
-    def launched(*flags: str) -> bool:
+    def launched(*flags: str, within: float) -> bool:
         """Whether a bounded run of the CLI reaches the declared server."""
         marker.unlink(missing_ok=True)
         proc = subprocess.Popen(
-            [codex_backend.CODEX_BIN, "exec", "--json", *flags, "probe"],
+            [codex_backend.CODEX_BIN, "exec", "--json",
+             "-c", f'openai_base_url="{closed}"', *flags, "probe"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL, cwd=workspace, env=env,
         )
         try:
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + within
             while time.monotonic() < deadline:
                 if marker.exists() or proc.poll() is not None:
                     break
@@ -504,6 +510,6 @@ def test_ignoring_user_config_keeps_a_codex_home_mcp_server_unlaunched(tmp_path)
             proc.wait()
         return marker.exists()
 
-    assert launched() is True
+    assert launched(within=30) is True
     assert "--ignore-user-config" in codex_backend._flags(None, {"/": "read"})
-    assert launched("--ignore-user-config") is False
+    assert launched("--ignore-user-config", within=5) is False

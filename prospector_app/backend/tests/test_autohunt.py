@@ -65,8 +65,6 @@ def _set_event() -> threading.Event:
 def store(tmp_path, monkeypatch):
     st = S.Store(tmp_path / "store")
     monkeypatch.setattr(data, "_store", st)
-    verify_worker.security_failed.clear()
-    verify_worker.design_failed.clear()
     monkeypatch.setattr(verify_worker, "_last_auto_lane", None)
     monkeypatch.setattr(verify_worker, "_changed_paths", lambda pr: ["src/app.ts"])
     data.refresh()
