@@ -14,7 +14,7 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
   const { botLogin, dryRun } = useExec();
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<Record<number, BulkResult>>({});
-  const [summary, setSummary] = useState<Record<string, number> | null>(null);
+  const [finished, setFinished] = useState(false);
   const reviewJobs = useJobGroup(onJobsFinished);
 
   // `rows` is only the currently-loaded page, but `selected` can span every page
@@ -52,9 +52,9 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
     const job = reviewJobs.byKey[result.pr];
     return job ? { ...result, status: job.status, detail: job.detail } : result;
   };
-  const visibleSummary = backgroundJobs && summary
+  const summary = finished
     ? countStatuses(Object.values(results).map((r) => displayedResult(r).status))
-    : summary;
+    : null;
 
   if (targets === null) {
     return (
@@ -93,8 +93,11 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
         if (!backgroundJobs || r.status !== "queued" || r.job_id === undefined) return;
         startedJobs.push({ key: r.pr, jobId: r.job_id });
       },
-      (s) => { reviewJobs.track(startedJobs); setSummary(s); setRunning(false); onDone(); },
     );
+    reviewJobs.track(startedJobs);
+    setFinished(true);
+    setRunning(false);
+    onDone();
   };
 
   return (
@@ -164,8 +167,8 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
           );
         })}
       </ul>
-      {visibleSummary
-        ? <div className="bulk-summary">{summaryLine(visibleSummary)}</div>
+      {summary
+        ? <div className="bulk-summary">{summaryLine(summary)}</div>
         : <div className="modal-actions">
             <button className="btn-secondary" onClick={onClose} disabled={running}>Cancel</button>
             <button className={`btn-primary ${!dryRun && !localAction ? "btn-live" : ""}`} onClick={run} disabled={running}>

@@ -1551,7 +1551,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .bulk-perpr { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .bulk-perpr input { cursor: pointer; }
 .bulk-perpr-note { margin: 2px 0 6px; }
-.bulk-pr-comment { flex-basis: 100%; margin-left: 22px; opacity: .85; }
+.bulk-pr-comment, .bulk-row-detail { flex-basis: 100%; margin-left: 22px; }
+.bulk-pr-comment { opacity: .85; }
 .modal-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 .btn-primary.sm { padding: 4px 11px; font-size: 12px; font-weight: 600; }
 
