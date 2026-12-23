@@ -539,7 +539,7 @@ function TripRow({ a }: { a: TripAlert }) {
   return (
     <div className="trip-banner-row" title={[a.reason, a.remedy].filter(Boolean).join("\n\n")}>
       <span aria-hidden="true">{a.tripped ? "⛔" : "↻"}</span>
-      <span>{tripHeadline(a)}{a.at && ` · ${a.tripped ? "since" : "last"} ${timeAgo(a.at)} ago`}</span>
+      <span className="trip-banner-headline">{tripHeadline(a)}{a.at && ` · ${a.tripped ? "since" : "last"} ${timeAgo(a.at)} ago`}</span>
       {a.reason && <span className="trip-banner-reason">{tripReason(a)}</span>}
       {err && <span className="trip-banner-reason">{err}</span>}
       {a.tripped
@@ -697,9 +697,7 @@ function Content() {
 }
 
 export default function App() {
-  // Expose the sticky header's height — the topbar plus any banner above it —
-  // as a CSS var so the agent pane, the flyouts, and page-scrolled sticky
-  // headers like the cluster page's diff grid all start just beneath it.
+  // Flyouts and sticky page headers start below the topbar and its banners.
   useEffect(() => {
     const tb = document.querySelector<HTMLElement>(".app-head");
     if (!tb || typeof ResizeObserver === "undefined") return;

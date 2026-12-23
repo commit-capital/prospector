@@ -186,6 +186,8 @@ export function AgentPaneProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const MAX_PANE_VW = 60;
+
 function AgentPane({ anchor, open, setOpen, clearAnchor, pending, clearPending, visible }: {
   anchor: Anchor | null; open: boolean; setOpen: (b: boolean) => void; clearAnchor: () => void;
   pending: Pending | null; clearPending: () => void; visible: VisibleSet | null;
@@ -311,15 +313,17 @@ function AgentPane({ anchor, open, setOpen, clearAnchor, pending, clearPending, 
   const toggle = () => { const n = !open; setOpen(n); localStorage.setItem("agentpane-open", n ? "1" : "0"); };
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
-    const startX = e.clientX, startW = paneW;
+    const maxW = window.innerWidth * MAX_PANE_VW / 100;
+    const startX = e.clientX, startW = Math.min(paneW, maxW);
     let latest = startW;
-    // Freeze the width/padding transitions during the drag so the pane and the
-    // header's compensating margin track the cursor in lockstep (#190). Lock
-    // the cursor so it doesn't flicker off the handle.
+    // Disable transitions so the pane and page track the cursor together.
     document.documentElement.classList.add("ap-resizing");
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
-    const move = (ev: MouseEvent) => { latest = Math.min(window.innerWidth * 0.6, Math.max(280, startW + (ev.clientX - startX))); setPaneW(latest); };
+    const move = (ev: MouseEvent) => {
+      latest = Math.min(maxW, Math.max(280, startW + ev.clientX - startX));
+      setPaneW(latest);
+    };
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
@@ -400,7 +404,8 @@ function AgentPane({ anchor, open, setOpen, clearAnchor, pending, clearPending, 
   // a thin rail. useLayoutEffect so the page never paints un-shifted first. The
   // cleanup gives the space back when the pane unmounts (agent support off).
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty("--ap-w", open ? `${paneW}px` : "38px");
+    const width = open ? `min(${paneW}px, ${MAX_PANE_VW}vw)` : "38px";
+    document.documentElement.style.setProperty("--ap-w", width);
     return () => { document.documentElement.style.removeProperty("--ap-w"); };
   }, [open, paneW]);
 

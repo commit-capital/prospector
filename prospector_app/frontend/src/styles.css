@@ -64,9 +64,10 @@ a:hover { text-decoration: underline; }
 /* trip banner (App.tsx TripBanner) — worker lanes tripped or retripping on
    any machine, one row each, solid red inside the sticky header. */
 .trip-banner { display: flex; flex-direction: column; gap: 4px; padding: 8px 20px;
+  max-height: 40vh; overflow-y: auto;
   background: var(--red); color: #fff; font-weight: 700; font-size: 14px; }
 .trip-banner-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.trip-banner-row > :not(.trip-banner-reason) { flex: none; }
+.trip-banner-headline { overflow-wrap: anywhere; }
 .trip-banner-reason { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-weight: 400; font-size: 13px; opacity: .9; }
 .trip-banner-row a { color: inherit; }
@@ -91,12 +92,8 @@ a:hover { text-decoration: underline; }
 .health-strip-detail { font-weight: 400; }
 
 /* layout */
-/* The app banners and the topbar stick together as one header that spans the
-   left agent pane's gutter; App.tsx publishes its height as --topbar-h, which
-   is where the pane and the flyouts start. */
-.app-head { position: sticky; top: 0; z-index: 10;
-  width: calc(100% + var(--ap-w, 0)); margin-left: calc(-1 * var(--ap-w, 0)); }
-.topbar { display: flex; align-items: center; gap: 24px; padding: 10px 20px;
+.app-head { position: sticky; top: 0; z-index: 10; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 10px 20px;
   background: var(--panel); border-bottom: 1px solid var(--border); }
 .brand, .brand:hover { font-weight: 700; color: inherit; text-decoration: none; }
 .instance-bar {
@@ -121,12 +118,12 @@ a:hover { text-decoration: underline; }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--text);
 }
-.topbar nav { display: flex; gap: 16px; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .topbar nav a { color: var(--muted); padding: 4px 2px; }
 .topbar nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 
 /* second nav row (App.tsx SubNav): the active destination's sub-views */
-.subnav { display: flex; gap: 18px; padding: 5px 20px; font-size: 13px;
+.subnav { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 5px 20px; font-size: 13px;
   background: var(--panel2); border-bottom: 1px solid var(--border); }
 .subnav a { color: var(--muted); padding: 2px 0; }
 .subnav a:hover { color: var(--text); }
@@ -135,7 +132,7 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
 .theme-toggle { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
   padding: 3px 8px; cursor: pointer; font-size: 14px; line-height: 1; }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.topbar-right { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .work-status { position: relative; }
 .work-status-label { display: inline-flex; align-items: center; gap: 5px;
   border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px;
@@ -557,9 +554,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .markdown pre { background: var(--panel2); padding: 12px; border-radius: 8px; overflow: auto; }
 
 /* ===== PR flyout ===== */
-/* Scrim and panel both start below the topbar (like the agent pane) so the
-   header controls — dry/live toggle, feedback, nav — stay visible and clickable
-   while a PR's details are open. */
+/* Start below the header to keep its controls clickable. */
 .flyout-scrim { position: fixed; inset: var(--topbar-h, 52px) 0 0 0; background: rgba(0,0,0,.35); z-index: 40; animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
 .flyout { position: fixed; top: var(--topbar-h, 52px); right: 0; bottom: 0; width: 640px; max-width: 96vw;
@@ -935,11 +930,9 @@ button.queue-card:hover { border-color: var(--accent); }
 
 /* ===== global agent pane — full-height left sidebar, width-resizable ===== */
 .app { padding-left: var(--ap-w, 0); transition: padding-left .16s ease; }
-/* While dragging the agent pane, freeze the open/collapse transitions so the
-   pane width and the header's compensating margin move together (#190). */
 html.ap-resizing .app,
 html.ap-resizing .agentpane { transition: none; }
-.agentpane { position: fixed; left: 0; top: var(--topbar-h, 52px); bottom: 0; width: var(--ap-w, 0); z-index: 50;
+.agentpane { position: fixed; left: 0; top: 0; bottom: 0; width: var(--ap-w, 0); z-index: 50;
   display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border);
   box-shadow: 4px 0 16px rgba(0,0,0,.14); transition: width .16s ease; }
 .agentpane-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px;
