@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// Layout invariants for the fixed left agent pane (#400, #403). The pane starts
-// just below the sticky app header — the banners and the topbar together — and
-// `.app` reserves its width as a left gutter, so nothing else may reach into
-// that gutter, and a table wider than the page
-// scrolls inside its own box so the page never scrolls sideways under the pane.
-
 const stylesCss: string = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const appSrc: string = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
 const prExplorerSrc: string = readFileSync(new URL("./views/PRExplorer.tsx", import.meta.url), "utf8");
@@ -25,9 +19,10 @@ function selectorsDeclaring(css: string, pattern: RegExp): string[] {
   return out;
 }
 
-test("only the app header, which sits above the agent pane, spans the pane's gutter", () => {
-  const spanning = selectorsDeclaring(stylesCss, /margin-left:\s*calc\(\s*-1\s*\*\s*var\(--ap-w/);
-  assert.deepEqual(spanning, [".app-head"]);
+test("the whole app, including the sticky header, reserves the agent pane's width", () => {
+  assert.match(appSrc, /<div className="app">\s*<div className="app-head">/);
+  assert.deepEqual(selectorsDeclaring(stylesCss, /padding-left:\s*var\(--ap-w/), [".app"]);
+  assert.ok(!selectorsDeclaring(stylesCss, /var\(--ap-w/).includes(".app-head"));
 });
 
 test("the banners and the topbar share the one sticky header", () => {
@@ -43,9 +38,9 @@ test("--topbar-h measures the whole header, banners included", () => {
   assert.match(appSrc, /querySelector<HTMLElement>\("\.app-head"\)[\s\S]{0,200}setProperty\("--topbar-h"/);
 });
 
-test("the agent pane starts at the header's measured height", () => {
-  const pane = selectorsDeclaring(stylesCss, /position:\s*fixed[\s\S]*top:\s*var\(--topbar-h/);
-  assert.ok(pane.includes(".agentpane"), ".agentpane is fixed below --topbar-h");
+test("the agent pane runs alongside the header for the full viewport height", () => {
+  const pane = selectorsDeclaring(stylesCss, /position:\s*fixed[\s\S]*top:\s*0;[\s\S]*bottom:\s*0;[\s\S]*width:\s*var\(--ap-w/);
+  assert.ok(pane.includes(".agentpane"));
 });
 
 for (const [name, src, table] of [
