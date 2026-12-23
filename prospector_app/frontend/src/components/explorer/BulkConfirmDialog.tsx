@@ -4,7 +4,7 @@ import { useExec } from "../../ExecContext";
 import { useJobGroup } from "../../useJobGroup";
 import { GitHubPRLink } from "../GitHubPRLink";
 import { BulkDialogFrame, BulkStatusChip } from "../shared/BulkRunDialog";
-import { countStatuses, summaryLine } from "../shared/bulkSummary";
+import { chipTone, countStatuses, summaryLine } from "../shared/bulkSummary";
 import type { BulkAction } from "./BulkActionBar";
 
 export function BulkConfirmDialog({ action, comment, canonical, perPr = false, reviewer, selected, rows, onClose, onDone,
@@ -104,7 +104,7 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
     <BulkDialogFrame running={running} onClose={onClose}
       title={`${action} — ${count} PR(s) ${localQueue ? "(local verify queue)" : backgroundJobs ? "(background jobs)" : dryRun ? "(dry run)" : `LIVE as ${botLogin}`}`}>
       {running && <div className="bulk-progress">Starting… {submittedCount} of {count} submitted</div>}
-      {backgroundJobs && summary && (
+      {backgroundJobs && summary && !summary["tracking-lost"] && (
         <div className="bulk-progress">
           {reviewJobs.jobCount === 0
             ? `No new ${reviewNoun}s were started`
@@ -151,13 +151,11 @@ export function BulkConfirmDialog({ action, comment, canonical, perPr = false, r
           const rawResult = results[r.number];
           const res = rawResult ? displayedResult(rawResult) : undefined;
           const gate = action === "MERGE" ? r.merge_gate : undefined;
-          const resultFinished = res && (!backgroundJobs || res.job_id === undefined
-            || reviewJobs.byKey[r.number]?.finished);
           return (
-            <li key={r.number} className={resultFinished ? "bulk-target-done" : undefined}>
+            <li key={r.number} className={res && chipTone(res.status) === "green" ? "bulk-target-done" : undefined}>
               <GitHubPRLink n={r.number} url={r.url} className="num" /> {r.title}
               {gate && !gate.ok && <span className="chip chip-red" title={gate.reason}>blocked</span>}
-              {res && <BulkStatusChip status={res.status} detail={res.detail} />}
+              {res && <BulkStatusChip result={res} />}
               {perPr && postsComment && (
                 perPrComments[r.number]
                   ? <div className="muted small bulk-pr-comment" title={perPrComments[r.number]}>📮 {perPrComments[r.number].replace(/\s+/g, " ").slice(0, 80)}…</div>

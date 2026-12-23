@@ -351,6 +351,7 @@ export interface BulkResult {
   action: string;
   status: string;
   detail: string;
+  bookkeeping_error?: string;
   job_id?: number;
 }
 
@@ -1997,7 +1998,7 @@ export type IssueCloseItem =
   | { issue: number; action: "close"; disposition: IssueDisposition; comment: string; fixed_by?: number; canonical?: number }
   | { issue: number; action: "close-dup"; canonical: number; comment?: string }
   | { issue: number; action: "close-fixed"; fixed_by: number; comment?: string };
-export interface IssueExecResult { issue: number; action: string; status: string; detail: string; canonical?: number | null; forced?: boolean }
+export interface IssueExecResult { issue: number; action: string; status: string; detail: string; bookkeeping_error?: string; canonical?: number | null; forced?: boolean }
 
 export type AlertSource = "code-scanning" | "dependabot" | "secret-scanning";
 export type AlertState = "open" | "dismissed" | "fixed";

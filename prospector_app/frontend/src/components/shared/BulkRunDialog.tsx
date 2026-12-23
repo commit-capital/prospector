@@ -15,12 +15,13 @@ export function BulkDialogFrame({ title, running, onClose, children }:
   );
 }
 
-export function BulkStatusChip({ status, detail }: { status: string; detail?: string | null }) {
+export function BulkStatusChip({ result: { status, detail, bookkeeping_error } }:
+  { result: { status: string; detail: string; bookkeeping_error?: string } }) {
   const tone = chipTone(status);
   return (
     <>
       <span className={`chip chip-${tone}`}>{status}</span>
-      {detail && tone !== "green" && <div className="small bulk-row-detail">{detail}</div>}
+      {(tone !== "green" || bookkeeping_error) && <div className="small bulk-row-detail">{detail}</div>}
     </>
   );
 }

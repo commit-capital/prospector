@@ -28,6 +28,7 @@ import { Select } from "../components/Select";
 import { ColumnToggles } from "../components/shared/ColumnToggles";
 import { ColumnHeaderTools, ColumnWidthStyle } from "../components/shared/ColumnHeaderTools";
 import { columnDragProps } from "../columnLayout";
+import { chipTone } from "../components/shared/bulkSummary";
 import type { Column } from "../components/shared/columns";
 import { useColumnPrefs } from "../useColumnPrefs";
 
@@ -194,7 +195,7 @@ function DupGroupCard({ g }: { g: IssueDupGroup }) {
           <span className={`dup-keep${mode === "fixed" ? " dup-keep-off" : ""}`}
                 title={mode === "fixed" ? "Closed as fixed too — it is resolved by the merged PR" : "Kept as the canonical survivor"}>
             {mode === "fixed" ? "CLOSE" : "KEEP"}</span> <IssueLink n={g.canonical} /> <b className="dup-canon-title">{g.canonical_title}</b>
-          {results[g.canonical] && <span className={`chip chip-${results[g.canonical].status === "executed" ? "green" : results[g.canonical].status === "error" ? "red" : "muted"} sm`} title={results[g.canonical].detail}>{results[g.canonical].status}</span>}
+          {results[g.canonical] && <span className={`chip chip-${chipTone(results[g.canonical].status)} sm`} title={results[g.canonical].detail}>{results[g.canonical].status}</span>}
           {g.cluster != null && (
             <button className="dup-permalink" onClick={copyLink}
                     title="Copy a shareable link to this cluster">{copied ? "copied ✓" : "🔗"}</button>
@@ -224,7 +225,7 @@ function DupGroupCard({ g }: { g: IssueDupGroup }) {
                 <td><ReproChip grade={d.repro_grade} /></td>
                 <td>
                   {res
-                    ? <span className={`chip chip-${res.status === "executed" ? "green" : res.status === "error" ? "red" : "muted"}`} title={res.detail}>{res.status}</span>
+                    ? <span className={`chip chip-${chipTone(res.status)}`} title={res.detail}>{res.status}</span>
                     : <button className="link-btn" disabled={ex || busy} onClick={() => close([d.number])}>close as {mode === "fixed" ? "fixed" : "dup"}</button>}
                 </td>
               </tr>
@@ -477,8 +478,7 @@ const ISSUE_COLUMNS: IssueColumn[] = [
       <IssueLink n={r.number} />
       {r.state === "closed" && <span className="chip sm chip-muted" title="Closed on GitHub">✓ closed</span>}
       {results[r.number] && (
-        <span className={`chip chip-${results[r.number].status === "executed" ? "green"
-          : results[r.number].status === "error" ? "red" : "muted"} sm`}
+        <span className={`chip chip-${chipTone(results[r.number].status)} sm`}
           title={results[r.number].detail}>{results[r.number].status}</span>
       )}
     </> },

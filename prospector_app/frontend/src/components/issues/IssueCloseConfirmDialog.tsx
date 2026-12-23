@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type IssueCloseItem, type IssueDisposition, type IssueExecResult, type IssueRow } from "../../api";
 import { useExec } from "../../ExecContext";
 import { BulkDialogFrame, BulkStatusChip } from "../shared/BulkRunDialog";
-import { countStatuses, summaryLine } from "../shared/bulkSummary";
+import { chipTone, countStatuses, summaryLine } from "../shared/bulkSummary";
 
 // An empty `comment` posts the server's default note on each issue.
 export interface IssueClosePlan {
@@ -84,12 +84,12 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
           const r = byNumber.get(n);
           const res = results[n];
           return (
-            <li key={n} className={res ? "bulk-target-done" : undefined}>
+            <li key={n} className={res && chipTone(res.status) === "green" ? "bulk-target-done" : undefined}>
               <a href={r?.url} target="_blank" rel="noreferrer" className="num">#{n}</a> {r?.title}
               {takesRef && (skip.has(n)
                 ? <span className="chip chip-muted sm">skipped</span>
                 : <span className="muted small">{refWord} #{refs[n]}</span>)}
-              {res && <BulkStatusChip status={res.status} detail={res.detail} />}
+              {res && <BulkStatusChip result={res} />}
             </li>
           );
         })}

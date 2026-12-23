@@ -31,7 +31,7 @@ export async function postSse(url: string, body: unknown, onEvent: (event: strin
  *  without answering is an `error` when the server refused the batch, and
  *  `tracking-lost` when the connection dropped. */
 export async function postBatch<R>(url: string, body: unknown, numbers: number[], numberOf: (r: R) => number,
-  onResult: (r: R) => void, unanswered: (n: number, status: string, detail: string) => R): Promise<void> {
+  onResult: (r: R) => void, unanswered: (n: number, status: "error" | "tracking-lost", detail: string) => R): Promise<void> {
   const pending = new Set(numbers);
   let refusal: string | null = null;
   try {
