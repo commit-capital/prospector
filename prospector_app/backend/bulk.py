@@ -60,9 +60,9 @@ def _warn_bookkeeping(done: dict[str, Any], errors: list[str]) -> None:
     done["bookkeeping_errors"] = len(errors)
     done["warning"] = (
         f"{len(errors)} action(s) executed upstream but post-write bookkeeping "
-        f"failed ({errors[0]}) — the store/activity records for them are stale. "
+        f"failed ({errors[0]}) — their store state may be stale and their activity entries missing. "
         "Fix the cause (a stale-schema error means: pull + restart the app), "
-        "then reconcile with a live sweep / activity backfill.")
+        "then run a live sweep to correct the store state.")
 
 
 async def run_bulk(prs: list[int], action: str, *, comment: str | None = None,
