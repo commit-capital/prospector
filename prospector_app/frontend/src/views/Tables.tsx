@@ -13,8 +13,15 @@ export default function Tables() {
   const [learn, setLearn] = useState<{ count: number; with_reason: number; decisions: Record<string, number> } | null>(null);
 
   useEffect(() => {
-    api.tables().then((d) => setTables(d.tables)).catch((e) => setErr(String(e))).finally(() => setLoading(false));
-    api.trainingStats().then(setLearn).catch(() => {});
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api.tables(PREVIEW_COLS)
+        .then((d) => { if (live) { setTables(d.tables); setErr(undefined); } })
+        .catch((e) => { if (live) setErr(String(e)); })
+        .finally(() => { if (live) setLoading(false); });
+      api.trainingStats().then((d) => { if (live) setLearn(d); }).catch(() => {});
+    }, 0);
+    return () => { live = false; window.clearTimeout(timer); };
   }, []);
 
   if (err) return <div className="error">Failed to load tables: {err}</div>;

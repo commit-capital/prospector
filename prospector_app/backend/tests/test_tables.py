@@ -53,6 +53,18 @@ def test_overview_expands_json_blob_into_dotted_columns(temp_store):
     assert prs["preview"][0]["disposition"] == "merge"
 
 
+def test_grid_limits_columns_after_json_expansion(temp_store: str) -> None:
+    from pipeline import schema, storekit
+
+    _insert_prs(temp_store, [_pr(1)])
+    with storekit.get_engine(temp_store).begin() as conn:
+        conn.execute(schema.registries.insert().values(name="sample", data={"a": 1, "b": 2}))
+    grid = {t["name"]: t for t in tables.overview(width=2)}
+    assert grid["prs"]["preview"] == [{"pr": 1, "disposition": None}]
+    assert grid["registries"]["preview"] == [{"name": "sample", "data.a": 1}]
+    assert [c["name"] for c in grid["registries"]["columns"]] == ["name", "data.a"]
+
+
 def test_rows_paginates_and_reports_total(temp_store):
     _insert_prs(temp_store, [_pr(n) for n in range(1, 6)])  # PRs 1..5
     page = tables.rows("prs", limit=2, offset=0, order="pr", dir="asc")
@@ -106,6 +118,10 @@ def test_tables_routes_smoke(temp_store):
     assert r.status_code == 200
     names = {t["name"] for t in r.json()["tables"]}
     assert "prs" in names
+    grid = client.get("/api/tables", params={"width": 4}).json()["tables"]
+    prs = next(t for t in grid if t["name"] == "prs")
+    assert len(prs["columns"]) == len(prs["preview"][0]) == 4
+    assert client.get("/api/tables?width=0").status_code == 422
 
     r = client.get("/api/tables/prs", params={"order": "pr", "dir": "desc"})
     assert r.status_code == 200

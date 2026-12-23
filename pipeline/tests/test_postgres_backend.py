@@ -40,6 +40,25 @@ def test_pr_roundtrip_on_postgres(store):
     assert store.load_pr(5).raw == _pr()
 
 
+def test_table_grid_uses_one_statement_on_postgres(store: Store) -> None:
+    from sqlalchemy import event
+    from prospector_app.backend import tables
+
+    for n in range(tables.PREVIEW_ROWS + 1):
+        store.save_pr(_pr(n + 1))
+    statements = []
+    with store.engine.connect() as conn:
+        event.listen(conn, "before_cursor_execute", lambda *args: statements.append(args[2]))
+        previews = tables._previews(conn, width=4)
+    assert len(statements) == 1
+    assert previews["issues"] == (0, [])
+    total, sample = previews["prs"]
+    assert total == tables.PREVIEW_ROWS + 1
+    assert len(sample) == tables.PREVIEW_ROWS
+    assert sample[0]["disposition"] == "merge"
+    assert "data" not in sample[0]
+
+
 def test_mirror_column_queryable_on_postgres(store):
     store.save_pr(_pr(5))
     store.save_pr(dict(_pr(6), analysis={"disposition": "close-stale"}))

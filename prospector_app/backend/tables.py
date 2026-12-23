@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
-from sqlalchemy import Boolean, Column, Integer, LargeBinary, String, Table, func, select
+from sqlalchemy import (Boolean, Column, Connection, Integer, LargeBinary, String,
+                        Table, func, literal, select, union_all)
 from sqlalchemy.sql import ColumnElement
 
 from pipeline import schema
@@ -152,23 +153,50 @@ def _columns(tbl: Table, rows: list[dict[str, JsonValue]]) -> list[TableColumn]:
     return cols
 
 
-def overview() -> list[TableSummary]:
-    """Every store table (in schema-declaration order) with its row count, its
-    column list, and a short preview — the data for the Tables grid."""
-    eng = _engine()
+def _preview_columns(tbl: Table, width: int | None) -> list[ColumnElement[Any]]:
+    cols = _selectable(tbl)
+    real = [c for c in cols if c.name != "data"]
+    # Virtual data.* columns follow all real columns in the grid.
+    return real[:width] if width is not None and len(real) >= width else cols
+
+
+def _previews(conn: Connection, width: int | None) -> dict[str, tuple[int, list[dict[str, JsonValue]]]]:
+    """Batch remote reads into one round trip. SQLite returns native rows locally."""
+    result = {}
+    queries = []
+    for name, tbl in schema.METADATA.tables.items():
+        count = select(func.count()).select_from(tbl)
+        sample = select(*_preview_columns(tbl, width)).limit(PREVIEW_ROWS)
+        if conn.dialect.name == "postgresql":
+            preview = select(func.json_agg(sample.subquery().table_valued()))
+            queries.append(select(literal(name).label("name"), count.scalar_subquery().label("total"),
+                                  preview.scalar_subquery().label("sample")))
+        else:
+            result[name] = (conn.scalar(count) or 0, [dict(r) for r in conn.execute(sample).mappings()])
+    if queries:
+        for row in conn.execute(union_all(*queries)).mappings():
+            result[row["name"]] = (row["total"], row["sample"] or [])
+    return result
+
+
+def overview(width: int | None = None) -> list[TableSummary]:
+    with _engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        previews = _previews(conn, width)
     out: list[TableSummary] = []
-    with eng.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        for name, tbl in schema.METADATA.tables.items():
-            count = conn.execute(select(func.count()).select_from(tbl)).scalar() or 0
-            raw = conn.execute(select(*_selectable(tbl)).limit(PREVIEW_ROWS)).mappings().all()
-            rows = [_binary_sizes(tbl, dict(r)) for r in raw]
-            out.append({
-                "name": name,
-                "description": DESCRIPTIONS.get(name, ""),
-                "row_count": int(count),
-                "columns": _columns(tbl, rows),
-                "preview": [_expand(r) for r in rows],
-            })
+    for name, tbl in schema.METADATA.tables.items():
+        count, rows = previews[name]
+        columns = _columns(tbl, rows)[:width]
+        preview = [_expand(_binary_sizes(tbl, row)) for row in rows]
+        if width is not None:
+            preview = [{c["name"]: row[c["name"]] for c in columns if c["name"] in row}
+                       for row in preview]
+        out.append({
+            "name": name,
+            "description": DESCRIPTIONS.get(name, ""),
+            "row_count": count,
+            "columns": columns,
+            "preview": preview,
+        })
     return out
 
 

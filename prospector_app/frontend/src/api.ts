@@ -2450,7 +2450,7 @@ export const api = {
     }>;
   },
   clusters: () => get<{ items: ClusterSummary[] }>("/api/clusters"),
-  tables: () => get<{ tables: TableSummary[] }>("/api/tables"),
+  tables: (width: number) => get<{ tables: TableSummary[] }>(`/api/tables?width=${width}`, { urgent: true }),
   tableRows: (name: string, query: string) =>
     get<TablePage>(`/api/tables/${encodeURIComponent(name)}${query}`),
   feedbackTarget: () => get<FeedbackTarget>("/api/feedback/target"),
@@ -2796,7 +2796,7 @@ export const api = {
     write_block: string | null;
   }>("/api/capabilities"),
   instance: () => get<{ branch: string | null; worktree: string | null }>("/api/instance"),
-  meta: () => get<RepoMeta>("/api/meta"),
+  meta: () => get<RepoMeta>("/api/meta", { urgent: true }),
   mergePr: async (n: number, dryRun: boolean, method = "squash", reason?: string,
                   compileReason?: string) => {
     const q = (reason ? `&reason=${encodeURIComponent(reason)}` : "")

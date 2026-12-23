@@ -1746,9 +1746,9 @@ def get_activity(limit: int = Query(200, le=1000)):
 
 
 @app.get("/api/tables")
-def get_tables():
+def get_tables(width: int | None = Query(None, ge=1)) -> dict[str, list[tables.TableSummary]]:
     """Overview grid: every store table with its row count + a short preview."""
-    return {"tables": tables.overview()}
+    return {"tables": tables.overview(width)}
 
 
 @app.get("/api/tables/{name}")
