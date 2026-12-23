@@ -23,6 +23,8 @@ absent from the store, while `--prs` fetches each named PR directly and
 reconciles its live CI and reviewer signals. Both skip the closed-state sweep
 and the issue-ingest chain. Targeted refreshes write each PR as it is
 completed; corpus refreshes stage the records and persist bounded chunks.
+A GraphQL rate limit that outlasts retries ends the corpus run's GitHub reads.
+The run saves the facts collected and records `rate_limited` in its stats.
 
 Usage:
   uv run python pipeline/ingest.py [--max N] [--store DIR]
@@ -45,7 +47,7 @@ from pipeline import progress
 from pipeline import review_fetch
 from pipeline import reviewers
 from pipeline import settings
-from pipeline.gh import RATE_LIMIT_BACKOFF, fetch_pr, gh_list, operator_env
+from pipeline.gh import RATE_LIMIT_BACKOFF, ReadBudget, fetch_pr, gh_list, operator_env
 from pipeline.review_fetch import PrFeed
 from pipeline.store import Store
 from pipeline.storekit import now as _now
@@ -416,12 +418,13 @@ def upsert_listed(store: Store, gh_prs: list[dict]) -> _UpsertStats:
     """Upsert these open PRs from a listing, with their issue links, live CI
     and reviewer facts — what `--new` does for its new arrivals."""
     issue_links = load_issue_links(prs=gh_prs)
+    budget = ReadBudget()
     live, _ = live_prs.fetch([int(pr["number"]) for pr in gh_prs],
-                             retry_waits=RATE_LIMIT_BACKOFF)
+                             budget=budget, retry_waits=RATE_LIMIT_BACKOFF)
     existing = {int(pr["number"]): rec for pr in gh_prs
                 if (rec := store.load_pr(int(pr["number"]))) is not None}
     with store.batch():
-        return _upsert_all(store, gh_prs, issue_links, existing, live_facts=live)
+        return _upsert_all(store, gh_prs, issue_links, existing, live_facts=live, budget=budget)
 
 
 def record_closed(store: Store, gh_prs: list[dict]) -> int:
@@ -448,7 +451,7 @@ def _select_new_prs(gh_prs: list[dict], existing_ids: set[int]) -> list[dict]:
 
 def _upsert_all(store: Store, prs: list[dict], issue_links: dict[int, list[dict]],
                 existing_prs: dict[int, Pr], *,
-                live_facts: dict[int, dict] | None = None,
+                live_facts: dict[int, dict] | None = None, budget: ReadBudget | None = None,
                 batch_size: int = _UPSERT_BATCH_SIZE) -> _UpsertStats:
     """Stage and bulk-upsert `prs`, returning counts plus their open IDs.
 
@@ -469,8 +472,10 @@ def _upsert_all(store: Store, prs: list[dict], issue_links: dict[int, list[dict]
     if prs:
         progress.say(f"{len(conv_numbers):,} of {len(prs):,} PRs are new or updated since "
                      "their reviews and comments were last read")
-    feeds = (review_fetch.fetch_feeds(conv_numbers, retry_waits=RATE_LIMIT_BACKOFF)
-             if conv_numbers else {})
+    feeds = (review_fetch.fetch_feeds(conv_numbers, budget=budget, retry_waits=RATE_LIMIT_BACKOFF)
+             if conv_numbers and not (budget and budget.rate_limited) else {})
+    # Only a conversation we read can advance its freshness stamp.
+    unread = set(conv_numbers).difference(feeds)
     staging = progress.Progress("staging", len(prs), "PRs", one="PR")
     for gh_pr in prs:
         n = int(gh_pr["number"])
@@ -480,7 +485,7 @@ def _upsert_all(store: Store, prs: list[dict], issue_links: dict[int, list[dict]
         live_mergeable = _LIVE_MERGEABLE.get(current.get("mergeable") or "")
         existing = existing_prs.get(n)
         feed = feeds.get(n)
-        if feed is None and "check_runs" in current:
+        if feed is None and n not in unread and "check_runs" in current:
             feed = PrFeed(pr=n, head_sha=head_sha, updated_at=current.get("updated_at"),
                           check_runs=current.get("check_runs") or [],
                           statuses=current.get("statuses") or [], conversation=False)
@@ -539,14 +544,16 @@ def _targeted_ingest(store: Store, args: argparse.Namespace, started: str) -> in
     print("loading issue links from the issue store…", flush=True)
     issue_links = load_issue_links(prs=targets)
     print(f"open PRs: {len(gh_prs)} | targeting: {len(targets)}")
+    budget = ReadBudget()
     live, _ = live_prs.fetch([int(pr["number"]) for pr in targets],
-                              retry_waits=RATE_LIMIT_BACKOFF)
+                              budget=budget, retry_waits=RATE_LIMIT_BACKOFF)
     with store.batch():
-        counts = _upsert_all(store, targets, issue_links, existing_prs, live_facts=live)
+        counts = _upsert_all(store, targets, issue_links, existing_prs, live_facts=live, budget=budget)
     upserted, drafts = counts["upserted"], counts["drafts"]
 
     stats = {"open_fetched": len(gh_prs), "targeted": len(targets),
              "upserted": upserted, "drafts": drafts,
+             "rate_limited": budget.rate_limited,
              "live_facts_fetched": len(live), "live_facts_missing": len(targets) - len(live)}
     store.append_run({"phase": "ingest:new", "started": started,
                       "finished": _now(), "stats": stats})
@@ -584,7 +591,8 @@ def main(argv: list[str] | None = None) -> int:
     numbers = [int(pr["number"]) for pr in gh_prs]
     print("loading the stored open and listed PRs to probe the fetch against…", flush=True)
     stored, watermark = store.reconciled_prs(numbers)
-    live, _ = live_prs.fetch(numbers, stored=stored, retry_waits=RATE_LIMIT_BACKOFF)
+    budget = ReadBudget()
+    live, _ = live_prs.fetch(numbers, stored=stored, budget=budget, retry_waits=RATE_LIMIT_BACKOFF)
     print("loading issue links from the issue store…", flush=True)
     issue_links = load_issue_links(prs=gh_prs)
     print(f"open PRs: {len(gh_prs)} | PRs with issue links: {len(issue_links)}")
@@ -594,7 +602,7 @@ def main(argv: list[str] | None = None) -> int:
         # A bulk save replaces whole rows, so the rows written during the fetch
         # are re-read before staging onto them.
         existing_prs = {**stored, **store.prs_since(watermark)[0]}
-        counts = _upsert_all(store, gh_prs, issue_links, existing_prs, live_facts=live)
+        counts = _upsert_all(store, gh_prs, issue_links, existing_prs, live_facts=live, budget=budget)
         upserted, drafts, open_now = counts["upserted"], counts["drafts"], counts["open_ids"]
         staged_ids = {p.number for p in counts["staged"]}
         corpus = counts["staged"] + [p for n, p in existing_prs.items() if n not in staged_ids]
@@ -604,8 +612,10 @@ def main(argv: list[str] | None = None) -> int:
         # PRs in the store that are no longer in the open list → closed or merged;
         # refresh their meta so state transitions are recorded. The pre-upsert
         # snapshot is also the closure-candidate corpus.
-        departed = [(n, rec) for n, rec in existing_prs.items()
-                    if n not in open_now and rec.state == "open"]
+        if budget.rate_limited:
+            progress.say("GitHub rate limit reached. Skipping the closed PR check and issue ingest.")
+        departed = [] if budget.rate_limited else [
+            (n, rec) for n, rec in existing_prs.items() if n not in open_now and rec.state == "open"]
         sweep = progress.Progress("checking", len(departed), "stored PRs that left the open list",
                                   one="stored PR that left the open list")
         still_open: list[dict] = []
@@ -623,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stats = {"open_fetched": len(gh_prs), "upserted": upserted,
              "drafts": drafts, "state_transitions": transitions,
+             "rate_limited": budget.rate_limited,
              "live_facts_fetched": len(live), "live_facts_missing": len(gh_prs) - len(live)}
     store.append_run({"phase": "ingest", "started": started, "finished": _now(), "stats": stats})
     print(f"done: {stats}")
@@ -630,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     # A full ingest refreshes both corpora: chain the issue ingest (its own run
     # ledger entry, its own store rows) so issue state can't silently drift while
     # PRs stay fresh (#412). Targeted modes (--new/--prs) return above.
-    if not args.skip_issues:
+    if not args.skip_issues and not budget.rate_limited:
         print("running issue ingest…", flush=True)
         from issue_triage import issue_ingest
         # The listing is the open corpus only when uncapped and every stored-open

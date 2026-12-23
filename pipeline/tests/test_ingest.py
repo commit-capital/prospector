@@ -1,10 +1,14 @@
 """INGEST transforms: gh / issue-link payloads → store sections.
 Network calls live in thin helpers; everything tested here is pure."""
+from __future__ import annotations
+
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from pipeline import ci_signal
+from pipeline import gh
 from pipeline import ingest
 from pipeline.review_fetch import PrFeed
 from pipeline.testsupport import set_section
@@ -28,6 +32,7 @@ GH_PR = {
 
 
 LIVE_FETCH = ingest.live_prs.fetch
+FEED_FETCH = ingest.review_fetch.fetch_feeds
 
 
 @pytest.fixture(autouse=True)
@@ -481,6 +486,57 @@ def test_a_stored_full_read_lets_the_next_fetch_probe_alone(tmp_path, monkeypatc
     facts, _ = LIVE_FETCH([5001], stored=st.all_prs())
     assert len(full_reads) == 1
     assert "ci" not in facts[5001] and st.load_pr(5001).ci == "passing"
+
+
+@pytest.mark.parametrize("stage", ["probe", "reviews", "checks"])
+def test_rate_limit_saves_partial_ingest_and_stops_reads(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str) -> None:
+    from issue_triage import issue_ingest
+
+    store = Store(tmp_path)
+    ingest.upsert_pr(store, GH_PR, reviews_override=_reviews())
+    ingest.upsert_pr(store, dict(GH_PR, number=99))
+    listed = [dict(GH_PR, number=n, title="updated") for n in (5000, 5001, 5002)]
+    monkeypatch.setattr(ingest, "fetch_open_prs", lambda mx: listed)
+    monkeypatch.setattr(ingest, "load_issue_links", lambda **kw: {})
+    monkeypatch.setattr(ingest, "fetch_pr", lambda n: pytest.fail("unexpected closure check"))
+    monkeypatch.setattr(issue_ingest, "main", lambda *a, **kw: pytest.fail("unexpected issue ingest"))
+    monkeypatch.setattr(ingest.live_prs, "fetch", LIVE_FETCH)
+    monkeypatch.setattr(ingest.review_fetch, "fetch_feeds", FEED_FETCH)
+    monkeypatch.setattr(ingest.review_fetch, "CHUNK_SIZE", 1)
+    waits: list[float] = []
+    monkeypatch.setattr(gh, "time", SimpleNamespace(sleep=waits.append))
+    updated = "2026-06-10T00:00:00Z"
+    node = {"headRefOid": "deadbeef", "updatedAt": updated,
+            "additions": 2, "deletions": 1, "changedFiles": 1}
+    page = {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "next"}}
+    paged = dict(node, commits={"nodes": [{"commit": {"statusCheckRollup": {"contexts": page}}}]})
+    calls: list[str] = []
+
+    def query(q: str, variables: dict[str, str], timeout: int) -> tuple[dict | None, str]:
+        calls.append(q)
+        if "contexts(first: 0)" in q and stage != "probe":
+            return {"data": {"repository": {}}}, ""
+        if "files(first:" in q:
+            return {"data": {"repository": {"p0": node, "p1": paged if stage == "checks" else node,
+                                             "p2": node}}}, ""
+        if "reviews(last:" in q and "number: 5000" in q:
+            return {"data": {"repository": {"p0": node}}}, ""
+        return None, "You have exceeded a secondary rate limit. (HTTP 403)"
+
+    monkeypatch.setattr(gh, "_graphql_once", query)
+    assert ingest.main(["--store", str(tmp_path)]) == 0
+    assert waits == [60, 120, 240]
+    assert len(calls) == {"probe": 4, "reviews": 7, "checks": 6}[stage]
+    assert store.load_pr(99).state == "open"
+    assert store.load_pr(5002).title == "updated"
+    assert store.load_pr(5001).greptile == 5
+    assert ingest.needs_conversation(store.load_pr(5001), "deadbeef", updated)
+    if stage == "reviews":
+        assert store.load_pr(5000).reviews["pr_updated_at"] == updated
+    stats = store.runs()[-1].raw["stats"]
+    assert stats["rate_limited"] and stats["upserted"] == 3
+    assert stats["live_facts_fetched"] == {"probe": 0, "reviews": 3, "checks": 1}[stage]
 
 
 class TestTargetedIngest:

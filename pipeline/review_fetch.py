@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from pipeline import ci_signal, progress, settings
-from pipeline.gh import complete_pr_checks, gh_graphql, required_checks
+from pipeline.gh import RateLimited, ReadBudget, complete_pr_checks, gh_graphql, required_checks
 
 _log = logging.getLogger(__name__)
 
@@ -92,7 +92,7 @@ def feed_from_node(n: int, node: dict) -> PrFeed:
                   body_edited_at=node.get("lastEditedAt"), conversation=True)
 
 
-def fetch_feeds(numbers: list[int], *,
+def fetch_feeds(numbers: list[int], *, budget: ReadBudget | None = None,
                 retry_waits: Sequence[float] = ()) -> dict[int, PrFeed]:
     """Feeds for `numbers`, keyed by PR. A PR missing from the result failed to
     fetch (transient) and keeps its stored entry."""
@@ -102,23 +102,29 @@ def fetch_feeds(numbers: list[int], *,
     # makes this fetch for its own reads.
     report = (progress.Progress("fetching reviews and comments for", len(numbers), "PRs")
               if progress.enabled() and len(numbers) > CHUNK_SIZE else None)
-    for i in range(0, len(numbers), CHUNK_SIZE):
-        chunk = [int(n) for n in numbers[i:i + CHUNK_SIZE]]
-        payload = gh_graphql(feed_query(chunk), timeout=120,
-                             retry_waits=retry_waits)
-        if report is not None:
-            report.advance(len(chunk))
-        if payload is None:
-            _log.warning("review feed fetch failed for PRs %s-%s", chunk[0], chunk[-1])
-            continue
-        repo = (payload.get("data") or {}).get("repository") or {}
-        for j, n in enumerate(chunk):
-            node = repo.get(f"p{j}")
-            if isinstance(node, dict):
-                complete = complete_pr_checks(node, retry_waits=retry_waits)
-                out[n] = feed_from_node(n, node)
-                out[n].required = (required_checks(node.get("baseRefName"), required_by_base,
-                                                  retry_waits=retry_waits) if complete else None)
+    try:
+        for i in range(0, len(numbers), CHUNK_SIZE):
+            chunk = [int(n) for n in numbers[i:i + CHUNK_SIZE]]
+            payload = gh_graphql(feed_query(chunk), timeout=120,
+                                 retry_waits=retry_waits, raise_on_rate_limit=True)
+            if report is not None:
+                report.advance(len(chunk))
+            if payload is None:
+                _log.warning("review feed fetch failed for PRs %s-%s", chunk[0], chunk[-1])
+                continue
+            repo = (payload.get("data") or {}).get("repository") or {}
+            for j, n in enumerate(chunk):
+                node = repo.get(f"p{j}")
+                if isinstance(node, dict):
+                    complete = complete_pr_checks(node, retry_waits=retry_waits)
+                    feed = feed_from_node(n, node)
+                    feed.required = (required_checks(node.get("baseRefName"), required_by_base,
+                                                     retry_waits=retry_waits) if complete else None)
+                    out[n] = feed
+    except RateLimited as exc:
+        if budget is not None:
+            budget.rate_limited = True
+        _log.warning("review feed fetch stopped: GitHub rate limit (%s)", exc)
     if report is not None:
         missing = len(numbers) - len(out)
         report.finish(f"{len(out):,} read" + (f", {missing:,} missing" if missing else ""))
