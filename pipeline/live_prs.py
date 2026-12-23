@@ -23,7 +23,7 @@ from pipeline import diffpaths
 from pipeline import freshness
 from pipeline import progress
 from pipeline import settings
-from pipeline.gh import RateLimited, complete_pr_checks, gh_graphql, required_checks
+from pipeline.gh import RateLimited, ReadBudget, complete_pr_checks, gh_graphql, required_checks
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -77,6 +77,7 @@ def _not_found_numbers(errors: list, chunk: list[int]) -> set[int]:
 
 
 def fetch(prs: list[int], *, stored: Mapping[int, Pr] | None = None,
+          budget: ReadBudget | None = None,
           retry_waits: Sequence[float] = ()) -> tuple[dict[int, dict], set[int]]:
     """Fetch live head-bound facts for ``prs``, probing first each one in
     ``stored``. A probe-confirmed PR's facts carry no CI, diffstat or test keys.
@@ -129,6 +130,8 @@ def fetch(prs: list[int], *, stored: Mapping[int, Pr] | None = None,
                 if retry is not None:
                     retry.advance(len(chunk))
     except RateLimited as exc:
+        if budget is not None:
+            budget.rate_limited = True
         _log.warning("live PR fetch stopped: GitHub rate limit (%s); %d of %d PRs unread",
                      exc, len(prs) - len(out), len(prs))
     if retry is not None:

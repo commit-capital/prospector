@@ -10,6 +10,7 @@ import os
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 from pipeline import settings
@@ -26,11 +27,15 @@ GATEWAY_ERRORS = ("HTTP 502", "HTTP 503", "HTTP 504")
 GATEWAY_FIRST_WAIT = 5.0
 
 
+@dataclass
+class ReadBudget:
+    """Shared by the GitHub reads in one ingest."""
+    rate_limited: bool = False
+
+
 class RateLimited(RuntimeError):
     """GitHub refused a call for rate limit — primary budget spent, or a
-    secondary limit that outlasted every wait. Raised only to a caller that
-    asks (`raise_on_rate_limit`), so a loop over many requests can stop
-    instead of sending each one into the same refusal."""
+    secondary limit that outlasted every wait."""
 
 
 def operator_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -152,6 +157,8 @@ def gh_graphql_data(query: str, *, variables: Mapping[str, str] | None = None,
     GraphQL errors, for a caller that must not proceed on partial data."""
     parsed, reason = _graphql(query, variables, timeout, retry_waits)
     if parsed is None:
+        if "rate limit" in reason.lower():
+            raise RateLimited(reason)
         raise RuntimeError(f"GraphQL query failed: {reason}")
     if parsed.get("errors") or not isinstance(parsed.get("data"), dict):
         raise RuntimeError(f"GraphQL query failed: {parsed.get('errors')}")
@@ -270,6 +277,8 @@ def complete_pr_checks(node: dict, *, retry_waits: Sequence[float] = ()) -> bool
                 f'statusCheckRollup {{ contexts(first: 100, after: $cursor) {{ {ci_signal.CONTEXT_FIELDS} }} }} '
                 f'}} }} }} }}',
                 variables={"head": head, "cursor": cursor}, retry_waits=retry_waits)
+        except RateLimited:
+            raise
         except RuntimeError:
             return False
         commit = ((data.get("repository") or {}).get("object") or {})
@@ -297,6 +306,8 @@ def required_checks(branch: str | None, known: dict[str, list[str] | None], *,
                 f'name: "{settings.repo_name()}") {{ ref(qualifiedName: $ref) '
                 f'{{ {ci_signal.REF_FIELDS} }} }} }}',
                 variables={"ref": f"refs/heads/{branch}"}, retry_waits=retry_waits)
+        except RateLimited:
+            raise
         except RuntimeError:
             return None
         ref = (data.get("repository") or {}).get("ref") or {}
