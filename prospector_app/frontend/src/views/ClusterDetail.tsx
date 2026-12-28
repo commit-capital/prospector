@@ -148,7 +148,7 @@ export default function ClusterDetail() {
       const moved = d.prs.filter((r) => (r.github_state ?? "open") !== "open" && wasOpen.has(r.number));
       if (moved.length)
         pushToast(`${moved.length} PR${moved.length === 1 ? "" : "s"} resolved upstream`, "muted", {
-          detail: `${moved.map((r) => `#${r.number}`).join(", ")} ${moved.length === 1 ? "was" : "were"} closed or merged on GitHub — moved to Resolved, no action needed.`,
+          detail: `${moved.map((r) => `#${r.number}`).join(", ")} ${moved.length === 1 ? "was" : "were"} closed or merged on GitHub. Moved to Resolved, no action needed.`,
         });
     }
     setCd(d);
@@ -197,23 +197,23 @@ export default function ClusterDetail() {
     setSecRun({ pr, log: [initialLine], running: true });
     closeSec.current = attachJobStream(url, {
       onLog: (line) => setSecRun((s) => (s ? { ...s, log: [...s.log, line] } : s)),
-      onReconnecting: () => setSecRun((s) => (s ? { ...s, log: [...s.log, "↻ lost the connection — reconnecting…"] } : s)),
+      onReconnecting: () => setSecRun((s) => (s ? { ...s, log: [...s.log, "↻ lost the connection, reconnecting…"] } : s)),
       onDone: ({ status }) => {
         setSecRun((s) => (s ? { ...s, log: [...s.log, `■ ${status}`], running: false } : s));
         pushToast(`#${pr} · Security review ${status}`, status === "done" ? "green" : "red",
-          { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero — see the log" });
+          { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero. See the log" });
         reloadCd();  // reload with fresh verdict
       },
       onError: () => {
         setSecRun((s) => (s ? { ...s, running: false } : s));
-        pushToast(`#${pr} · Security review — connection lost`, "red");
+        pushToast(`#${pr} · Security review: connection lost`, "red");
       },
     });
   };
 
   const runSecurity = (pr: number) => {
     if (secRun?.running) return;
-    pushToast(`▶ #${pr} · Security review — running…`, "muted");
+    pushToast(`▶ #${pr} · Security review: running…`, "muted");
     attachSecurityJob(`/api/jobs/run/security-review?pr=${pr}`, pr, `▶ security review of #${pr}…`);
   };
 
@@ -224,17 +224,17 @@ export default function ClusterDetail() {
     setRerunning(true);
     closeRerun.current = attachJobStream(url, {
       onLog: (line) => setRerunLog((l) => [...l, line]),
-      onReconnecting: () => setRerunLog((l) => [...l, "↻ lost the connection — reconnecting…"]),
+      onReconnecting: () => setRerunLog((l) => [...l, "↻ lost the connection, reconnecting…"]),
       onDone: ({ status }) => {
         setRerunLog((l) => [...l, `■ ${status}`]);
         setRerunning(false);
         pushToast(`cluster ${id} · re-run ${status}`, status === "done" ? "green" : "red",
-          { detail: status === "done" ? "analysis reloaded below" : "the phase exited non-zero — see the log" });
+          { detail: status === "done" ? "analysis reloaded below" : "the phase exited non-zero. See the log" });
         reloadCd();  // reload with fresh analysis
       },
       onError: () => {
         setRerunning(false);
-        pushToast(`cluster ${id} · re-run — connection lost`, "red");
+        pushToast(`cluster ${id} · re-run: connection lost`, "red");
       },
     });
   };
@@ -269,13 +269,13 @@ export default function ClusterDetail() {
           .sort((a, b) => b.id - a.id)[0];
         if (clusterJob) {
           attachRerun(`/api/jobs/${clusterJob.id}/stream`,
-            `↻ reattached to job #${clusterJob.id} — replaying its output so far…`);
+            `↻ reattached to job #${clusterJob.id}, replaying its output so far…`);
         }
         const secJob = active.filter((j) => j.kind === "security-review" && j.pr != null && memberPrs.has(j.pr))
           .sort((a, b) => b.id - a.id)[0];
         if (secJob?.pr != null) {
           attachSecurityJob(`/api/jobs/${secJob.id}/stream`, secJob.pr,
-            `↻ reattached to job #${secJob.id} — replaying its output so far…`);
+            `↻ reattached to job #${secJob.id}, replaying its output so far…`);
         }
       }).catch(() => {});
     }).catch((e) => setErr(String(e)));
@@ -516,7 +516,7 @@ export default function ClusterDetail() {
         )}
         {(cd.narrative_stale ?? []).length > 0 && (cd.rationale_summary || cd.rationale) && (
           <div className="callout cluster-narrative-stale small">
-            ⚠️ The narrative below may be stale — {cd.narrative_stale.join("; ")}. Re-run the analysis to refresh it.
+            ⚠️ The narrative below may be stale: {cd.narrative_stale.join("; ")}. Re-run the analysis to refresh it.
           </div>
         )}
         {cd.rationale_summary && (
@@ -549,7 +549,7 @@ export default function ClusterDetail() {
         return b === "resolved" ? (
         <section className="bucket" key={b}>
           <h3><InfoTip entry={dispositionEntry(b as Disposition)} cue={false} focusable={false}>{BUCKET_LABEL[b]}</InfoTip> <span className="count">{visible.length}</span></h3>
-          <p className="muted small">Closed or merged upstream — reconciled into our records, so they've left the active queue. No action needed.</p>
+          <p className="muted small">Closed or merged upstream. Reconciled into our records, so they've left the active queue. No action needed.</p>
           <table className="grid compact sortable">
             <thead><tr>{selAll}
               <th {...bucketSort.thProps("pr")}>PR{bucketSort.indicator("pr")}</th>
@@ -582,8 +582,8 @@ export default function ClusterDetail() {
               <th {...bucketSort.thProps("pr")}>PR{bucketSort.indicator("pr")}</th>
               <th {...bucketSort.thProps("title")}>Title / rationale{bucketSort.indicator("title")}</th>
               <th {...bucketSort.thProps("author")}>Author{bucketSort.indicator("author")}</th>
-              <th {...bucketSort.thProps("pain")} title="Community Pain Score — linked-issue pain + PR comments + reactions. Click to sort: most painful first.">Pain{bucketSort.indicator("pain")}</th>
-              <th {...bucketSort.thProps("checks")} title="How thoroughly vetted — hover a cell for the per-check breakdown. Click to sort.">Checks{bucketSort.indicator("checks")}</th>
+              <th {...bucketSort.thProps("pain")} title="Community Pain Score: linked-issue pain + PR comments + reactions. Click to sort: most painful first.">Pain{bucketSort.indicator("pain")}</th>
+              <th {...bucketSort.thProps("checks")} title="How thoroughly vetted. Hover a cell for the per-check breakdown. Click to sort.">Checks{bucketSort.indicator("checks")}</th>
               <th {...bucketSort.thProps("security")} title="Security review result. Click to sort, most serious first.">Security{bucketSort.indicator("security")}</th>
               <th {...bucketSort.thProps("action")}>Action{bucketSort.indicator("action")}</th>
             </tr></thead>
@@ -618,7 +618,7 @@ export default function ClusterDetail() {
                             )}
                             {!!related.length && (
                               <details className="muted small" onClick={stop}>
-                                <summary title="PRs touching the same subsystem as these issues — a discovery hint, not a declared fix. Excluded from the pain score.">
+                                <summary title="PRs touching the same subsystem as these issues: a discovery hint, not a declared fix. Excluded from the pain score.">
                                   {related.length} related issue{related.length === 1 ? "" : "s"} (same subsystem)
                                 </summary>
                                 {related.map(fmt).join(", ")}
@@ -628,7 +628,7 @@ export default function ClusterDetail() {
                         );
                       })()}
                       {needsReason(r) && (
-                        <input className="reason" onClick={stop} placeholder="⚠ security YELLOW — override reason required to merge (logged, never posted)…"
+                        <input className="reason" onClick={stop} placeholder="⚠ security YELLOW: override reason required to merge (logged, never posted)…"
                           value={st?.override_reason ?? ""} onChange={(e) => update(r.number, { override_reason: e.target.value })} />
                       )}
                       <span onClick={stop}><AgentSuggestion pr={r.number} suggestion={sugg[r.number] ?? r.suggestion} compact
@@ -676,16 +676,16 @@ export default function ClusterDetail() {
                       }}>
                         {ACTION_OPTS.map((o) => <option key={o} value={o}
                           disabled={o === "merge" && hasConflict(r)}
-                          title={o === "skip" ? "Leave this PR untouched — no action, stays open."
-                            : o === "merge" && hasConflict(r) ? "Can't merge — this PR now has conflicts; the author must rebase."
+                          title={o === "skip" ? "Leave this PR untouched. It stays open."
+                            : o === "merge" && hasConflict(r) ? "Can't merge. This PR now has conflicts; the author must rebase."
                             : dispositionEntry(o as Disposition)?.meaning}>{o}</option>)}
                       </Select>
                       {hasConflict(r) && state[r.number]?.override_action === "merge" && (
-                        <div className="muted small" style={{ color: "var(--red)" }}>⚠ can't merge — has conflicts</div>
+                        <div className="muted small" style={{ color: "var(--red)" }}>⚠ can't merge: has conflicts</div>
                       )}
                       {st?.override_action === "close-dup" && r.proposed_action?.canonical &&
                         <span className="muted small" style={{ whiteSpace: "nowrap" }}>dup #{r.proposed_action.canonical}</span>}
-                      <button className="link-btn exclude-btn" title="Exclude this PR from the cluster — drops it from bulk actions. Re-include it from the Excluded list below."
+                      <button className="link-btn exclude-btn" title="Exclude this PR from the cluster. Drops it from bulk actions. Re-include it from the Excluded list below."
                         onClick={() => toggleExcluded(r.number)}>✕ exclude</button>
                     </td>
                   </tr>
@@ -705,7 +705,7 @@ export default function ClusterDetail() {
         return (
           <section className="bucket excluded-bucket">
             <h3>Excluded from this cluster <span className="count">{excluded.length}</span></h3>
-            <p className="muted small">Dropped from the actionable set — bulk actions skip these. Re-include to put one back in its bucket.</p>
+            <p className="muted small">Dropped from the actionable set. Bulk actions skip these. Re-include to put one back in its bucket.</p>
             <table className="grid compact">
               <thead><tr><th>PR</th><th>Title</th><th>Author</th><th></th></tr></thead>
               <tbody>
@@ -735,7 +735,7 @@ export default function ClusterDetail() {
               <span className="muted small">{approvedCount} approved · all actions run as {botLogin} · merges gated (clean + GREEN)</span>
             </div>
             <div className="muted small">
-              “needs-human” / “skip” are punts — left open, no action. Nothing fires until you confirm on the next screen.
+              PRs marked “needs-human” or “skip” stay open and nothing is done to them. Nothing runs until you confirm on the next screen.
             </div>
           </>
         ) : (() => {
@@ -745,15 +745,15 @@ export default function ClusterDetail() {
             <div className={`preflight ${!dryRun ? "preflight-live" : ""}`}>
               <div className="preflight-head">
                 {dryRun
-                  ? <><b>Dry run</b> — previews {n} action{n === 1 ? "" : "s"} without touching GitHub.</>
-                  : <><b className="live-word">● LIVE</b> — about to run {n} action{n === 1 ? "" : "s"} on <b>{repoMeta?.repo ?? "the upstream repo"}</b>.</>}
+                  ? <><b>Dry run</b>: previews {n} action{n === 1 ? "" : "s"} without touching GitHub.</>
+                  : <><b className="live-word">● LIVE</b>: about to run {n} action{n === 1 ? "" : "s"} on <b>{repoMeta?.repo ?? "the upstream repo"}</b>.</>}
               </div>
               <ul className="preflight-list">
                 {Object.entries(byAction).map(([act, rows]) => (
                   <li key={act}>
                     <b>{ACTION_VERB[act] ?? act} {rows.length}</b>
                     {act === "merge"
-                      ? <span className="rev-badge rev-perm"> ⚠ PERMANENT — cannot be undone</span>
+                      ? <span className="rev-badge rev-perm"> ⚠ PERMANENT, cannot be undone</span>
                       : <span className="rev-badge rev-ok"> reversible</span>}
                     <span className="muted small"> — {rows.map((r) => `#${r.number}`).join(", ")}</span>
                   </li>
@@ -761,7 +761,7 @@ export default function ClusterDetail() {
               </ul>
               {flagged.length > 0 && (
                 <div className="preflight-warn">
-                  ⚠ {flagged.length} of these {flagged.length === 1 ? "was" : "were"} flagged <b>needs your check</b> — verify before firing:{" "}
+                  ⚠ {flagged.length} of these {flagged.length === 1 ? "was" : "were"} flagged <b>needs your check</b>. Check before you run:{" "}
                   {flagged.map((r, i) => (
                     <span key={r.number}>{i > 0 && ", "}<a onClick={(e) => { e.stopPropagation(); openPR(r.number); }}>#{r.number}</a></span>
                   ))}
@@ -769,7 +769,7 @@ export default function ClusterDetail() {
               )}
               {merges > 0 && Object.keys(byAction).some((a) => a !== "merge") && (
                 <div className="muted small" style={{ marginTop: 6 }}>
-                  ↪ Merges run <b>first</b>. If any merge fails, the closes/asks are skipped — so nothing is closed as a duplicate of a PR that didn't merge.
+                  ↪ Merges run <b>first</b>. If any merge fails, the closes/asks are skipped, so nothing is closed as a duplicate of a PR that didn't merge.
                 </div>
               )}
               <div className="preflight-actions">
@@ -811,13 +811,13 @@ export default function ClusterDetail() {
         </div>
         {comparePrs.length === 0 ? (
           <div className="muted cluster-diff-empty">
-            Tick the checkbox on any PR above — open <b>or closed</b> — to stack its diff here, or add one by number.
+            Tick the checkbox on any PR above, open <b>or closed</b>, to stack its diff here, or add one by number.
             The same file lines up across every column, blank where a PR doesn't touch it.
           </div>
         ) : diffSeen ? (
           <DiffGrid prs={shownPrs} rows={compareRows} onRemove={removeCompare} />
         ) : (
-          <div className="muted cluster-diff-empty">{comparePrs.length} PR{comparePrs.length === 1 ? "" : "s"} selected — scroll down to load the comparison…</div>
+          <div className="muted cluster-diff-empty">{comparePrs.length} PR{comparePrs.length === 1 ? "" : "s"} selected. Scroll down to load the comparison…</div>
         )}
       </section>
     </div>

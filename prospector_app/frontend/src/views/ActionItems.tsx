@@ -7,13 +7,13 @@ import { useTableSort } from "../useTableSort";
 import { Select } from "../components/Select";
 
 const STATUS_TIP: Record<string, string> = {
-  "open": "Still needs handling — in your active checklist.",
-  "done": "You handled it — moved out of the open list (saved). Nothing was posted to GitHub.",
-  "dismissed": "Won't do — moved out of the open list (saved). Nothing was posted to GitHub.",
+  "open": "Still needs handling, in your active checklist.",
+  "done": "You handled it. Moved out of the open list (saved). Nothing was posted to GitHub.",
+  "dismissed": "Won't do. Moved out of the open list (saved). Nothing was posted to GitHub.",
 };
 
 const KIND_META: Record<string, { icon: string; label: string; tip: string }> = {
-  "rotate-secret": { icon: "🔑", label: "Potential secret leaked", tip: "A live-looking credential was committed in this PR's diff. Confirm it: if real, rotate it at the provider and notify upstream (closing/merging the PR does NOT invalidate an already-pushed secret). Dismiss if it's a false positive — e.g. a public record id, not a credential." },
+  "rotate-secret": { icon: "🔑", label: "Potential secret leaked", tip: "A live-looking credential was committed in this PR's diff. Confirm it: if real, rotate it at the provider and notify upstream (closing/merging the PR does NOT invalidate an already-pushed secret). Dismiss if it's a false positive, e.g. a public record id, not a credential." },
   "salvage-fix": { icon: "🩹", label: "Salvage fix", tip: "This PR is being rejected, but it bundles a legitimate fix worth extracting into a clean first-party PR." },
   "notify-upstream": { icon: "📣", label: "Notify upstream", tip: "Something the upstream maintainers should be told about." },
   "block-actor": { icon: "🚫", label: "Block actor", tip: "An author worth blocking or reviewing." },
@@ -79,11 +79,11 @@ export default function ActionItems() {
       <div className="detail-head">
         <h1>🗂️ Action items</h1>
         <p className="muted">
-          Operator follow-ups the triage surfaced that aren't a merge/close decision — rotate a leaked
+          Operator follow-ups the triage surfaced that aren't a merge/close decision: rotate a leaked
           credential, salvage a fix out of a rejected PR, notify upstream. Check them off as you handle them.
         </p>
         <p className="muted small">
-          This is your private checklist — <b>nothing here is posted to GitHub</b>. <b>✓ done</b> = you handled
+          This is your private checklist: <b>nothing here is posted to GitHub</b>. <b>✓ done</b> = you handled
           it · <b>dismiss</b> = won't do. Both move it out of the <i>open</i> list and are saved across restarts;
           <b> ↩ reopen</b> brings it back.
         </p>
@@ -129,7 +129,7 @@ export default function ActionItems() {
                 <td>
                   <InfoTip entry={m.tip ? { title: m.label, meaning: m.tip } : null} cue={false} focusable={false}><span className="chip chip-muted">{m.icon} {m.label}</span></InfoTip>
                   {it.kind === "rotate-secret" && it.fixture && (
-                    <div><span className="chip chip-muted sm" title="The evidence path or text reads as a test fixture, not a live credential — confirm and dismiss.">likely fixture</span></div>
+                    <div><span className="chip chip-muted sm" title="The evidence path or text reads as a test fixture, not a live credential. Confirm and dismiss.">likely fixture</span></div>
                   )}
                 </td>
                 <td className="mono">
@@ -152,8 +152,8 @@ export default function ActionItems() {
                 <td>
                   {it.status === "open" ? (
                     <>
-                      <button className="btn-secondary sm" disabled={busy === it.id} title="Mark handled — moves it out of the open list (saved). Posts nothing to GitHub." onClick={() => setItemStatus(it.id, "done")}>✓ done</button>{" "}
-                      <button className="btn-secondary sm" disabled={busy === it.id} title="Won't do — moves it out of the open list (saved). Posts nothing to GitHub." onClick={() => setItemStatus(it.id, "dismissed")}>dismiss</button>
+                      <button className="btn-secondary sm" disabled={busy === it.id} title="Mark handled. Moves it out of the open list (saved). Posts nothing to GitHub." onClick={() => setItemStatus(it.id, "done")}>✓ done</button>{" "}
+                      <button className="btn-secondary sm" disabled={busy === it.id} title="Won't do. Moves it out of the open list (saved). Posts nothing to GitHub." onClick={() => setItemStatus(it.id, "dismissed")}>dismiss</button>
                     </>
                   ) : (
                     <button className="btn-secondary sm" disabled={busy === it.id} title="Move this back to the open list." onClick={() => setItemStatus(it.id, "open")}>↩ reopen</button>

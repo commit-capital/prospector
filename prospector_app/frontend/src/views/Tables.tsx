@@ -33,7 +33,7 @@ export default function Tables() {
     <div className="tables-view">
       <div className="detail-head">
         <h1>🗄️ Tables</h1>
-        <p className="muted">Every table in the triage store — row counts and a preview. Click a table to browse, sort, and filter its rows.</p>
+        <p className="muted">Every table in the triage store: row counts and a preview. Click a table to browse, sort, and filter its rows.</p>
       </div>
       <div className="tables-grid">
         {tables.map((t) => {
@@ -64,7 +64,7 @@ export default function Tables() {
         })}
       </div>
       <div className="learn-box">
-        🧠 <b>Decision capture for agent learning</b> — every review action records the PR's features
+        🧠 <b>Decision capture for agent learning</b>: every review action records the PR's features
         (size, checks, safety, drift, author trust) + your decision + an optional private reason,
         to <code>training/decisions.jsonl</code>.
         {learn && <span className="muted small"> · {learn.count} decisions captured ({learn.with_reason} with a private reason)

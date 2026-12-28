@@ -181,14 +181,14 @@ function JoinBranch({ onDone, onBack }: { onDone: () => void; onBack: () => void
       <p className="muted small">
         Your teammate copies it from their Setup tab, under “Invite a member
         to this project”. It carries a database password, so it should have
-        reached you privately — not through a channel with history.
+        reached you privately, not through a channel with history.
       </p>
       <textarea className="welcome-paste" value={text} rows={10} disabled={busy}
         placeholder={'{\n  "version": 2,\n  "env": { "TRIAGE_REPO": "…" }\n}'}
         onChange={(e) => setText(e.target.value)} />
       {busy && (
         <p className="chip chip-blue sm" role="status">
-          ⏳ Connecting — pointing this checkout at the repository and its store…
+          ⏳ Connecting: pointing this checkout at the repository and its store…
         </p>
       )}
       {carries && (
@@ -198,12 +198,11 @@ function JoinBranch({ onDone, onBack }: { onDone: () => void; onBack: () => void
           {carries.profile ? " · its repository profile" : ""}
           {carries.bot ? <> · the bot identity <code>{carries.bot}</code></> : ""}
           {carries.key && (
-            <> · <strong>🔑 the bot's private key</strong> — approved actions will
+            <> · <strong>🔑 the bot's private key</strong>, so approved actions will
               execute for real from this machine</>
           )}
           {carries.push && (
-            <> · <strong>🔑 the contributor-push identity <code>{carries.push}</code></strong> —
-              this machine can push fixes to contributors' branches</>
+            <> · <strong>🔑 the contributor-push identity <code>{carries.push}</code></strong>, so this machine can push fixes to contributors' branches</>
           )}
         </p>
       )}
@@ -320,7 +319,7 @@ function NewBranch({ onDone, onBack }: { onDone: () => void; onBack: () => void 
           }} />
         {" "}<Finding found={repoFound} />
         <p className="muted small">
-          Read with your own GitHub login, so you need access to it — nothing is
+          Read with your own GitHub login, so you need access to it. Nothing is
           written to it until you say so.
         </p>
       </div>
@@ -333,7 +332,7 @@ function NewBranch({ onDone, onBack }: { onDone: () => void; onBack: () => void 
         }}
         full={{
           label: "In a cloud database",
-          detail: "so a team shares one store — needs a database like Supabase, about 5 minutes.",
+          detail: "so a team shares one store (needs a database like Supabase, about 5 minutes).",
         }}
         pick={store} onPick={setStore} />
       {store === "full" && (
@@ -354,11 +353,11 @@ function NewBranch({ onDone, onBack }: { onDone: () => void; onBack: () => void 
         title="Should a bot be able to act on the repository?"
         easy={{
           label: "Not yet",
-          detail: "see and analyze it with your own GitHub login — no writes, nothing to create.",
+          detail: "see and analyze it with your own GitHub login (no writes, nothing to create).",
         }}
         full={{
           label: "Set up a GitHub App",
-          detail: "so a bot can merge, close, and comment for you — about 10 minutes on github.com.",
+          detail: "so a bot can merge, close, and comment for you (about 10 minutes on github.com).",
         }}
         pick={app} onPick={setApp} />
       {app === "full" && (
@@ -402,7 +401,7 @@ function Ladder({ state, onChange }: { state: OnboardingState; onChange: () => v
     <>
       {state.loading
         ? <section className="setup-card">
-            <h3>⏳ Connected to {name} — loading its triage data…</h3>
+            <h3>⏳ Connected to {name}: loading its triage data…</h3>
             <p className="muted small" role="status">
               Reading every pull request and cluster from the store into memory.
               A large deployment can take a minute; the steps below work meanwhile.
@@ -412,7 +411,7 @@ function Ladder({ state, onChange }: { state: OnboardingState; onChange: () => v
             <h3>✅ You can see {name}</h3>
             <p className="muted small">
               {state.counts.prs ?? 0} pull requests and {state.counts.clusters ?? 0}{" "}
-              clusters loaded from the store. <Link to="/">Go look around</Link> — or
+              clusters loaded from the store. <Link to="/">Go look around</Link>, or
               keep going below.
             </p>
           </section>}

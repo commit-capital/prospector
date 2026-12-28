@@ -27,24 +27,24 @@ function copy(b: string): { label: Record<FixAction, string>; help: Record<FixAc
     help: {
       update: `Adds a merge commit bringing current ${b} into this PR, which makes CI `
             + `and the review provider answer "does this still work against ${b} as it `
-            + "is today?\" — their last answer is only as current as the last push. "
+            + "is today?\". Their last answer is only as current as the last push. "
             + "Does not unblock a merge: GitHub merges cleanly with or without this. "
             + `The contributor's commits are untouched, and a conflicting ${b} stops `
-            + "before anything is pushed. Moving the head does re-stale this PR's "
-            + "stored facts, so it needs a re-ingest afterwards.",
+            + "before anything is pushed. Pushing makes this PR's "
+            + "stored facts out of date, so it needs a re-ingest afterwards.",
       rebase: `Replays this PR's commits onto current ${b} to clear a conflict, then `
             + "force-pushes behind a lease pinned to the author's exact head. The "
             + "contributor stays the author of every commit, but the commits get new "
-            + "SHAs — which collapses inline review comments anchored to the old ones, "
+            + "SHAs, which collapses inline review comments anchored to the old ones, "
             + "and means anyone with the branch checked out needs a hard reset. It "
-            + "parks for your review before any of that happens.",
-      fix: "Has an agent write a change against this PR and park the diff for your "
-         + "review — nothing is pushed until you approve it. You say what to fix; a "
+            + "waits for your review before any of that happens.",
+      fix: "Has an agent write a change against this PR and hold the diff for your "
+         + "review. Nothing is pushed until you approve it. You say what to fix; a "
          + "second agent that did not write it has to fail to find a reason to "
          + "reject it, and the change has to compile, before it reaches your queue.",
       describe: "Has an agent rewrite the PR description to follow the repository's "
               + "pull request template, from the diff and the author's own text (kept "
-              + "verbatim). It parks for your review; approving posts it as the bot and "
+              + "verbatim). It waits for your review; approving posts it as the bot and "
               + "asks the reviewer to look again. For PRs whose only review finding is "
               + "the description itself.",
     },
@@ -62,7 +62,7 @@ function RequestStrip({ req, runner }: { req: FixRequest; runner: FixRunner | nu
   const offline = runner != null && !runner.online;
   const offlineChip = offline && (
     <span className="chip chip-yellow sm" style={{ marginLeft: 8 }}
-      title="No autofix worker has beat recently, so the queue is not draining. Start the app backend with TRIAGE_FIX_WORKER=1 on the machine holding the push key.">
+      title="No autofix worker is running, so queued fixes will wait. Start the app backend with TRIAGE_FIX_WORKER=1 on the machine holding the push key.">
       ⚠ runner offline
     </span>
   );
@@ -115,13 +115,13 @@ function RequestStrip({ req, runner }: { req: FixRequest; runner: FixRunner | nu
         <div>
           <div className="vb-headline">
             {req.status === "approved"
-              ? "Approved — waiting for the runner to push"
+              ? "Approved, waiting for the runner to push"
               : req.action === "resolve"
-                ? "An agent resolved the merge conflicts — review & approve"
+                ? "An agent resolved the merge conflicts. Review & approve"
                 : req.action === "describe"
-                  ? "A new PR description is ready — review & approve"
+                  ? "A new PR description is ready. Review & approve"
                 : proven
-                  ? `Conflicts resolvable — this ${req.action} applies cleanly`
+                  ? `Conflicts resolvable: this ${req.action} applies cleanly`
                   : `A ${req.action} is ready for your review`}
             {req.status === "approved" && offlineChip}
           </div>
@@ -132,7 +132,7 @@ function RequestStrip({ req, runner }: { req: FixRequest; runner: FixRunner | nu
             {pf && pf.exit === 0 && " Compile preflight passed."}
             {req.result?.message && ` Commit message: “${req.result.message}”.`}
             {req.action === "resolve" &&
-              " The conflicted hunks are in the Diff panel below — switch it to “Merge diff”."}
+              " The conflicted hunks are in the Diff panel below. Switch it to “Merge diff”."}
             {mechanical && req.base_sha &&
               ` Proven against base ${req.base_sha.slice(0, 8)}; pushing re-runs it against
                 current base first.`}
@@ -165,7 +165,7 @@ function RequestStrip({ req, runner }: { req: FixRequest; runner: FixRunner | nu
           <div className="vb-detail">
             {req.refused_reason ?? "No reason was recorded."}
             {req.result?.merge_diff && (
-              <> The conflicted hunks are in the Diff panel below — switch it to “Merge diff”.</>
+              <> The conflicted hunks are in the Diff panel below. Switch it to “Merge diff”.</>
             )}
           </div>
           {checks}
@@ -230,7 +230,7 @@ export function FixAction({ req, runner, busy, resolved, onQueue, onDequeue, onA
       <>
         <button className="btn-primary sm" disabled={busy != null} onClick={onApprove}
           title={dryRun
-            ? "Dry run: preview what approving would push — nothing reaches GitHub until you switch to Live."
+            ? "Dry run: preview what approving would push. Nothing reaches GitHub until you switch to Live."
             : "Push the authored change to the contributor's branch. This is the first moment anything reaches GitHub."}>
           {busy === "approve" ? "Approving…"
             : dryRun ? "✓ Approve & push (dry run)" : "✓ Approve & push"}
@@ -262,7 +262,7 @@ export function FixAction({ req, runner, busy, resolved, onQueue, onDequeue, onA
           <button className="btn-primary sm" disabled={busy != null || !goal.trim()}
             onClick={() => onQueue("fix", goal.trim())}
             title="Queue this for the autofix worker. The agent writes the change, a
-                   second agent reviews it, and it parks here for your approval.">
+                   second agent reviews it, and the result waits here for your approval.">
             {busy === "fix" ? "Queuing…" : "🔧 Author this fix"}
           </button>
           <button className="btn-secondary sm" disabled={busy != null}

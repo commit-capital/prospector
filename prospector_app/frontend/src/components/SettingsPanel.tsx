@@ -50,9 +50,9 @@ export function SettingsPanel({ refresh }: { refresh: unknown }) {
       {(["behavior", "machine"] as const).map((g) => (
         <SettingsTable key={g} title={label(g)} rows={rows(g)} onSaved={load} onError={setError} />
       ))}
-      <SettingsTable title={`${label("workers")} — switched in the work-queue card above`}
+      <SettingsTable title={`${label("workers")} (switched in the work-queue card above)`}
         rows={rows("workers")} readOnly onSaved={load} onError={setError} />
-      <SettingsTable title={`${label("deployment")} — set by the setup wizard`}
+      <SettingsTable title={`${label("deployment")} (set by the setup wizard)`}
         rows={rows("deployment")} readOnly onSaved={load} onError={setError} />
       <details>
         <summary className="muted small">{label("advanced")} ({rows("advanced").length})</summary>

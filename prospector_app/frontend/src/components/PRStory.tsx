@@ -49,8 +49,8 @@ type Item = { tone: Tone; text: string; tip: string; to?: AnalysisTarget };
 const TIER_TONE: Record<number, Tone> = { 0: "red", 1: "amber" };
 const SAFETY: Record<string, Omit<Item, "to">> = {
   safe: { tone: "green", text: "🛡️ Likely safe", tip: "The security review found nothing concerning at this head." },
-  caution: { tone: "amber", text: "🛡️ Concerns flagged", tip: "The security review flagged concerns — see the banner above." },
-  risk: { tone: "red", text: "🛡️ Risky", tip: "The security review found serious problems — see the banner above." },
+  caution: { tone: "amber", text: "🛡️ Concerns flagged", tip: "The security review flagged concerns. See the banner above." },
+  risk: { tone: "red", text: "🛡️ Risky", tip: "The security review found serious problems. See the banner above." },
 };
 const DRIFT: Record<string, (branch: string) => Omit<Item, "to">> = {
   conflicts: (b) => ({ tone: "amber", text: `Conflicts with ${b}`, tip: "Clashes with newer code. The author needs to update it." }),

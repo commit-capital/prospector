@@ -33,10 +33,10 @@ export function AgentSearchBar({ value, onTextChange, placeholder, unit, ask, on
           onChange={(e) => onTextChange(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") run(); }} />
         <button className="btn-primary sm" onClick={run} disabled={busy}
-          title="Map your text to exact filters — instant and deterministic.">{busy ? "…" : "Ask ↵"}</button>
+          title="Map your text to exact filters, instant and deterministic.">{busy ? "…" : "Ask ↵"}</button>
         <button className="btn-secondary sm" onClick={() => onDeepSearch(value)}
           disabled={deepBusy || busy || !value.trim()}
-          title={`Have the agent read every ${unit} in the current result set and judge it against your text. Slower, costs tokens, and the matches are agent judgments — not deterministic.`}>
+          title={`Have the agent read every ${unit} in the current result set and judge it against your text. Slower, costs tokens, and the matches are agent judgments, so they can vary between runs.`}>
           {deepBusy ? `Judging ${deepProgress?.done ?? 0}/${deepProgress?.total ?? "…"}…` : "🪄 Deep search"}
         </button>
       </div>
@@ -54,7 +54,7 @@ export function DeepSearchBanner({ deep, unit, onClear }: { deep: DeepOverlay; u
         {result.from_cache > 0 && <span className="muted small"> · {result.from_cache} reused</span>}
       </span>
       {result.capped && (
-        <span className="chip chip-yellow sm" title={`Hit the ${result.total}-${unit} ceiling — narrow with filters first to judge more.`}>capped</span>
+        <span className="chip chip-yellow sm" title={`Hit the ${result.total}-${unit} ceiling. Narrow with filters first to judge more.`}>capped</span>
       )}
       <InfoTip entry={term("deep-search")} cue={false}><span className="chip chip-blue sm">agent-judged</span></InfoTip>
       <button className="link-btn" onClick={onClear}>clear</button>

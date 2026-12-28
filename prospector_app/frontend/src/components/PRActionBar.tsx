@@ -20,11 +20,11 @@ const OPTS: { v: Act; label: string }[] = [
   { v: "REQUEST_CHANGES", label: "request changes" },
   { v: "COMMENT", label: "comment" },
   { v: "CLOSE", label: "triage close" },
-  { v: "CLOSE_DUP", label: "close — dup of" },
-  { v: "CLOSE_FIXED", label: "close — already-fixed" },
-  { v: "CLOSE_STALE", label: "close — stale" },
-  { v: "CLOSE_WONTFIX", label: "close — won't fix" },
-  { v: "CLOSE_OVERSIZED", label: "close — too big (break up)" },
+  { v: "CLOSE_DUP", label: "close as dup of" },
+  { v: "CLOSE_FIXED", label: "close as already fixed" },
+  { v: "CLOSE_STALE", label: "close as stale" },
+  { v: "CLOSE_WONTFIX", label: "close as won't fix" },
+  { v: "CLOSE_OVERSIZED", label: "close as too big (break up)" },
 ];
 
 // The suggestion action each disposition renders as (suggest.py).
@@ -204,9 +204,9 @@ export function PRActionBar({ pr, runState, onActed, summary }:
     return alreadyDone ? "↻ re-close" : dryRun ? "Close (dry)" : "● Close";
   })();
   const fireTitle = mergeBlocked
-    ? (!canMergeUpstream ? `No ${botLogin} token on this machine — merges run as ${botLogin} (dry-run only).` : mergeGate?.reason || "merge gate")
+    ? (!canMergeUpstream ? `No ${botLogin} token on this machine. Merges run as ${botLogin} (dry-run only).` : mergeGate?.reason || "merge gate")
     : needsCanon ? "enter the canonical PR #" : needsBody ? "a request-changes review needs a comment"
-    : alreadyDone ? `already actioned at ${runState?.at} — click to act again` : "";
+    : alreadyDone ? `already actioned at ${runState?.at}. Click to act again` : "";
 
   return (
     <section className={`suggestion summary-panel tone-${sug?.tone ?? "muted"}`} id="pr-actions">
@@ -218,8 +218,8 @@ export function PRActionBar({ pr, runState, onActed, summary }:
           <span className="analysis-label">Suggested action:</span>{" "}
           <b>{dispoEntry ? <InfoTip entry={dispoEntry}>{sug.label}</InfoTip> : sug.label}</b>
           {sug.accept && (sug.reversible
-            ? <span className="rev-badge rev-ok" title="Reversible — closes can be reopened, comments deleted.">reversible</span>
-            : <span className="rev-badge rev-perm" title="PERMANENT — a merge cannot be undone. Review carefully.">⚠ permanent</span>)}
+            ? <span className="rev-badge rev-ok" title="Reversible. Closes can be reopened, comments deleted.">reversible</span>
+            : <span className="rev-badge rev-perm" title="PERMANENT. A merge cannot be undone. Review carefully.">⚠ permanent</span>)}
         </div>
       )}
       {pr.disposition && pr.proposed_action?.fresh === false && (
@@ -256,7 +256,7 @@ export function PRActionBar({ pr, runState, onActed, summary }:
           <div className="sug-verify">{sug.label}: {sug.rationale}</div>
         )}
         {sug?.needs_verify && (
-          <div className="sug-verify" title="The AI's evidence here is thin — check it before firing.">⚠ Needs your check: {sug.needs_verify}</div>
+          <div className="sug-verify" title="The AI's evidence here is thin. Check it before you act.">⚠ Needs your check: {sug.needs_verify}</div>
         )}
         {result?.detail && (result.status === "error" || result.status === "blocked") && (
           <div className="sug-comment muted-note" role="alert">⛔ {result.detail}</div>
@@ -274,7 +274,7 @@ export function PRActionBar({ pr, runState, onActed, summary }:
         )}
         {mergeLive && (
           <div className="sug-comment muted-note" role="status"
-            title="Unless this machine switches it off, the merge runs its compile preflight before it fires; a cold base builds an image first.">
+            title="The PR is compiled before it merges, unless this machine has that check switched off. The first run on a new base takes longer because it builds an image.">
             ⏳ {mergeStep?.step ?? "starting the merge"}…
             {mergeStep?.started_at && <> · running since {new Date(mergeStep.started_at).toLocaleTimeString()}</>}
           </div>
@@ -288,19 +288,19 @@ export function PRActionBar({ pr, runState, onActed, summary }:
         )}
 
         {action === "MERGE" && !mergeGate?.ok && mergeGate?.reason && (
-          <div className="sug-verify" title="gates.merge_eligibility — this PR hasn't passed every check we ran on it.">
+          <div className="sug-verify" title="This PR hasn't passed every check we ran on it.">
             {mergeOverride
               ? <>⚠ {mergeGate.override_kind === "verify" ? "verify escalated"
                   : mergeGate.override_kind === "unreviewed" ? "no security review"
-                  : "security YELLOW"} — merging logs your reason as the override</>
+                  : "security YELLOW"}. Merging logs your reason as the override</>
               // An overridable gate has one blocker: the reason must clear every refusal.
               : <>⛔ Merge blocked{mergeGate.blockers.length > 1
                   ? <>:<ul>{mergeGate.blockers.map((b) => <li key={b}>{b}</li>)}</ul></>
-                  : <> — {mergeGate.reason}{mergeGate.overridable ? " — type an override reason below to merge anyway" : ""}</>}</>}
+                  : <> — {mergeGate.reason}{mergeGate.overridable ? " (type an override reason below to merge anyway)" : ""}</>}</>}
           </div>
         )}
         {action === "MERGE" && mergeGate?.ok && (
-          <div className="sug-comment muted-note">↳ merges via {method} — no comment is posted.</div>
+          <div className="sug-comment muted-note">↳ merges via {method}. No comment is posted.</div>
         )}
 
         {/* comment editor — every action that posts a comment */}
@@ -316,10 +316,10 @@ export function PRActionBar({ pr, runState, onActed, summary }:
         {overrideDue || noteOpen ? (
           <div className="pr-tags">
             <span className="muted small">{overrideDue
-              ? `🔒 override reason (private — logged to the store as the ${overrideNoun}, never posted):`
-              : "🔒 reason + note (private, optional — training data, not posted):"}</span>
+              ? `🔒 override reason (private, logged to the store as the ${overrideNoun}, never posted):`
+              : "🔒 reason + note (private, optional: training data, not posted):"}</span>
             <TagPicker selected={tags} onToggle={toggle} />
-            <textarea className="modal-text" rows={2} placeholder="optional note: e.g. 'merging despite no security review — Easy-Lane, trusted author, cold path'"
+            <textarea className="modal-text" rows={2} placeholder="optional note: e.g. 'merging despite no security review: Easy-Lane, trusted author, cold path'"
               value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
         ) : (

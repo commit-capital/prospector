@@ -1,5 +1,7 @@
 """Alert domain wrapper + freshness: stamped mutators, staleness on updated_at
 moves, the fix-scan max-age window, and link merging."""
+from datetime import date, timedelta
+
 from alert_triage.alert_freshness import FIX_SCAN_MAX_AGE_DAYS, is_current
 from alert_triage.alert_model import Alert
 from alert_triage.alert_store import AlertStore, alert_id
@@ -38,8 +40,9 @@ def test_fix_scan_max_age_window(tmp_path):
     a = _alert(store)
     a.record_fix_scan("not-fixed", by="agent")
     checked = a.rec["fix_scan"]["checked_at"][:10]
+    later = (date.fromisoformat(checked) + timedelta(days=8)).isoformat()
     assert is_current(a, "fix_scan", max_age_days=FIX_SCAN_MAX_AGE_DAYS, today=checked)
-    assert not is_current(a, "fix_scan", max_age_days=7, today="2027-01-01")
+    assert not is_current(a, "fix_scan", max_age_days=7, today=later)
 
 
 def test_record_fix_scan_merges_links_deduped(tmp_path):

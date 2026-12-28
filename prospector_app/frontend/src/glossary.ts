@@ -29,23 +29,23 @@ const DISPOSITION_GLOSSARY: Record<Disposition, GlossaryEntry> = {
     meaning: "Worth keeping, but not ready yet. We'll ask the author to fix what's missing.",
   },
   "close-dup": {
-    title: "Close — duplicate",
+    title: "Close as duplicate",
     meaning: "Another PR already makes the same change. We'll close this one and point to the other.",
   },
   "close-fixed": {
-    title: "Close — already fixed",
+    title: "Close as already fixed",
     meaning: "This problem is already fixed in the main code. We'll close it with a link to the fix.",
   },
   "close-wontfix": {
-    title: "Close — won't fix",
+    title: "Close as won't fix",
     meaning: "The change itself is the wrong approach, so no revision would fix it. We'll close it and say why.",
   },
   "close-stale": {
-    title: "Close — stale",
+    title: "Close as stale",
     meaning: "Old and inactive. We'll close it; the author can reopen it later.",
   },
   "close-oversized": {
-    title: "Close — too big (break up)",
+    title: "Close as too big (break up)",
     meaning: "Does too many things at once. We'll close it and ask the author to split it into smaller PRs.",
   },
   "needs-human": {
@@ -59,7 +59,7 @@ const DISPOSITION_GLOSSARY: Record<Disposition, GlossaryEntry> = {
 const CLUSTER_STATE_GLOSSARY: Record<ClusterState, GlossaryEntry> = {
   "needs-analysis": {
     title: "Needs analysis",
-    meaning: "Grouped, but not reviewed yet — or a PR changed since it was reviewed.",
+    meaning: "Grouped, but not reviewed yet, or a PR changed since it was reviewed.",
   },
   "awaiting-authors": {
     title: "Awaiting authors",
@@ -133,7 +133,7 @@ export const TERMS: Record<string, GlossaryEntry> = {
   "deep-search": { title: "Deep Search", meaning: "An AI reads each PR or issue in the list and checks it against your question. Slower and costs more, so filter first.", note: "It reads each one's summary, not the full code." },
 
   // lane filter templates
-  "lane.easy": { title: "Easy Lane", meaning: "Small, low-risk PRs that passed every check — the quickest approvals." },
+  "lane.easy": { title: "Easy Lane", meaning: "Small, low-risk PRs that passed every check: the quickest approvals." },
   "lane.stale": { title: "Stale (lane)", meaning: "PRs with open feedback where the author hasn't responded in over 30 days.", note: "Different from a stale analysis, which means the PR changed since we reviewed it." },
   "lane.merge-ready": { title: "Ready to merge (lane)", meaning: "PRs that passed every check. Same as the Home tab's “Ready to merge” card." },
   "lane.needs-human": { title: "Your call (lane)", meaning: "PRs we couldn't decide automatically. Same as the Home tab's “Your call” card." },
@@ -157,10 +157,10 @@ export const TERMS: Record<string, GlossaryEntry> = {
   "outcome.blocked-on-decision": { title: "Outcome: blocked-on-decision", meaning: "Waiting on a product or judgment call." },
 
   // bulk action-bar options
-  "bulk.CLOSE_DUP": { title: "Close — dup of", meaning: "Close each selected PR as a copy of another PR (you'll enter its number)." },
-  "bulk.CLOSE_FIXED": { title: "Close — already-fixed", meaning: "Close each selected PR because the problem is already fixed." },
-  "bulk.CLOSE_STALE": { title: "Close — stale", meaning: "Close each selected PR as old and inactive." },
-  "bulk.CLOSE_WONTFIX": { title: "Close — won't fix", meaning: "Close each selected PR because its approach is wrong." },
+  "bulk.CLOSE_DUP": { title: "Close as dup of", meaning: "Close each selected PR as a copy of another PR (you'll enter its number)." },
+  "bulk.CLOSE_FIXED": { title: "Close as already fixed", meaning: "Close each selected PR because the problem is already fixed." },
+  "bulk.CLOSE_STALE": { title: "Close as stale", meaning: "Close each selected PR as old and inactive." },
+  "bulk.CLOSE_WONTFIX": { title: "Close as won't fix", meaning: "Close each selected PR because its approach is wrong." },
   "bulk.CLOSE": { title: "Triage close", meaning: "Close each selected PR with a general note." },
   "bulk.REQUEST_CHANGES": { title: "Request changes", meaning: "Ask the author of each selected PR to make changes." },
   "bulk.COMMENT": { title: "Comment", meaning: "Post the same comment on every selected PR." },
@@ -188,7 +188,7 @@ export const TERMS: Record<string, GlossaryEntry> = {
   "greptile": { title: "Greptile", meaning: "An AI code reviewer that scores PRs 0–5. A PR needs 5/5 to merge." },
   "review": { title: "Automated review", meaning: "What the automated code reviewers and security scanners think of the latest version." },
   "ci": { title: "CI", meaning: "The PR's automated build and tests on GitHub." },
-  "dry-run": { title: "Dry run", meaning: "A practice run — logged here but not sent to GitHub." },
+  "dry-run": { title: "Dry run", meaning: "A practice run, logged here but not sent to GitHub." },
   "security-review": { title: "Security review", meaning: "An in-depth AI security review of a PR picked to merge. A RED result sends it to a person." },
   "reversible": { title: "Reversible", meaning: "This can be undone." },
   "permanent": { title: "Permanent", meaning: "This can't be undone. Check carefully." },

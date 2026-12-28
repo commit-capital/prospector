@@ -172,14 +172,14 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
   // (#683) — navigating away and back shows it picking up where it left off.
   const analyzeJob = useJobStream("triage-cluster", { cluster: pr?.clusters[0] }, (status) => {
     pushToast(`#${prNum} · Re-analysis ${status}`, status === "done" ? "green" : "red",
-      { detail: status === "done" ? "disposition + freshness reloaded below" : "the phase exited non-zero — see the log" });
+      { detail: status === "done" ? "disposition + freshness reloaded below" : "the phase exited non-zero. See the log" });
     reloadPr();
     fresh.refresh();
   });
   const runAnalyze = () => {
     const cid = pr?.clusters[0];
     if (cid == null || analyzeJob.running) return;
-    pushToast(`▶ #${prNum} · Re-analysis — running…`, "muted");
+    pushToast(`▶ #${prNum} · Re-analysis: running…`, "muted");
     analyzeJob.start(`/api/jobs/run/triage-cluster?cluster=${cid}`);
   };
 
@@ -217,14 +217,14 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
   // done, reload so the fresh verdict flips the row (and the merge gate).
   const secJob = useJobStream("security-review", { pr: prNum }, (status) => {
     pushToast(`#${prNum} · Security review ${status}`, status === "done" ? "green" : "red",
-      { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero — see the log" });
+      { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero. See the log" });
     run.refresh(); setActLog((k) => k + 1); reloadPr();
   });
   const runSecurity = () => {
     if (secJob.running) return;
     // The same global toast path every other action uses (#67/#69), so a
     // long-running job is as visible as a merge/close/comment.
-    pushToast(`▶ #${prNum} · Security review — running…`, "muted");
+    pushToast(`▶ #${prNum} · Security review: running…`, "muted");
     secJob.start(`/api/jobs/run/security-review?pr=${prNum}`);
   };
 
@@ -234,12 +234,12 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
   // running if this page reloads (#683).
   const secretJob = useJobStream("threat-scan-pr", { pr: prNum }, (status) => {
     pushToast(`#${prNum} · Threat scan ${status}`, status === "done" ? "green" : "red",
-      { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero — see the log" });
+      { detail: status === "done" ? "verdict reloaded below" : "the phase exited non-zero. See the log" });
     reloadPr();
   });
   const runSecretScan = () => {
     if (secretJob.running) return;
-    pushToast(`▶ #${prNum} · Threat scan — running…`, "muted");
+    pushToast(`▶ #${prNum} · Threat scan: running…`, "muted");
     secretJob.start(`/api/jobs/run/threat-scan-pr?pr=${prNum}`);
   };
 
@@ -247,12 +247,12 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
   // whatever review the head already has.
   const designJob = useJobStream("design-review-pr", { pr: prNum }, (status) => {
     pushToast(`#${prNum} · Design review ${status}`, status === "done" ? "green" : "red",
-      { detail: status === "done" ? "review reloaded below" : "the job exited non-zero — see the log" });
+      { detail: status === "done" ? "review reloaded below" : "the job exited non-zero. See the log" });
     reloadPr();
   });
   const runDesign = () => {
     if (designJob.running) return;
-    pushToast(`▶ #${prNum} · Design review — running…`, "muted");
+    pushToast(`▶ #${prNum} · Design review: running…`, "muted");
     designJob.start(`/api/jobs/run/design-review-pr?pr=${prNum}`);
   };
 
@@ -370,7 +370,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
         {retriggerable.map((r) => (
           <button key={r.id} className="btn-secondary sm" onClick={() => void retriggerReview(r.id, r.label)}
             disabled={retriggering !== null}
-            title={`Re-trigger the ${r.label} review as ${botLogin} — no new commit needed`}>
+            title={`Re-trigger the ${r.label} review as ${botLogin}, no new commit needed`}>
             {retriggering === r.id ? "…" : retriggerable.length > 1 ? `↻ ${r.label}` : "↻ Re-trigger"}
           </button>
         ))}
@@ -410,7 +410,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
           <button className="btn-secondary sm" disabled={fixBusy != null || fixWhy != null}
             onClick={() => void queueFix("fix", goal)}
             title={fixWhy ?? "Queue an autofix aimed at these findings. The agent writes the change, "
-              + "a second agent reviews it, and it parks in Autofix for your approval."}>
+              + "a second agent reviews it, and the result waits in Autofix for your approval."}>
             {fixBusy === "fix" ? "Queuing…" : "🔧 Fix findings"}
           </button>
         )}
@@ -487,7 +487,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
   if (pr.clusters.length && analysisStage && analysisStage.status !== "pass") {
     checksActions.analysis = (
       <button className="btn-secondary sm" onClick={runAnalyze} disabled={analyzeJob.running}
-        title={`Analyze cluster ${pr.clusters[0]} — every PR in it — against its current heads.`}>
+        title={`Analyze cluster ${pr.clusters[0]} (every PR in it) against its current heads.`}>
         {analyzeJob.running ? "Analyzing…" : analysisStage.status === "na" ? "Analyze now" : "↻ Re-analyze"}
       </button>
     );
@@ -587,8 +587,8 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
             </Link>
           )}
           {pr.stacked && (pr.stacked_on != null
-            ? <Link className="chip chip-muted" to={`/prs/${pr.stacked_on}`} title={`Stacked on #${pr.stacked_on} (base ${pr.base_ref}), not the default branch. It is never merge-ready and no hunter judges it until its base merges and GitHub retargets it.`}>stacked on #{pr.stacked_on}</Link>
-            : <span className="chip chip-muted" title={`Targets ${pr.base_ref}, not the default branch. It is never merge-ready and no hunter judges it until GitHub retargets it.`}>stacked on {pr.base_ref}</span>)}
+            ? <Link className="chip chip-muted" to={`/prs/${pr.stacked_on}`} title={`Stacked on #${pr.stacked_on} (base ${pr.base_ref}), not the default branch. It is never merge-ready and no automated review runs on it until its base merges and GitHub retargets it.`}>stacked on #{pr.stacked_on}</Link>
+            : <span className="chip chip-muted" title={`Targets ${pr.base_ref}, not the default branch. It is never merge-ready and no automated review runs on it until GitHub retargets it.`}>stacked on {pr.base_ref}</span>)}
           {pr.clusters.map((cid) => <Link key={cid} className="chip chip-blue" to={`/prs/clusters/${cid}`} title="The group of PRs that fix the same problem. Click to open.">cluster {cid}</Link>)}
           {pr.url && <a className="chip chip-muted" href={pr.url} target="_blank" rel="noreferrer">GitHub ↗</a>}
           {resolved && <span className={`chip ${pr.github_state === "merged" ? "chip-purple" : "chip-muted"}`} title="Current state on GitHub">{pr.github_state}</span>}
@@ -613,7 +613,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
         <div className="verdict-banner v-safe">
           <span className="vb-icon">📦</span>
           <div>
-            <div className="vb-headline">Skipped — automatic library update</div>
+            <div className="vb-headline">Skipped: automatic library update</div>
             <div className="vb-detail">
               {pr.suggestion?.rationale ??
                 "An automatic library update. We skip these; they're handled on GitHub."}
@@ -677,7 +677,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
                   ))}
                   <li>
                     <button type="button" className="link-btn" onClick={() => jump({ check: "security" })}>
-                      {more > 0 ? `+${more} more — see all in Checks ↓` : "Details in Checks ↓"}
+                      {more > 0 ? `+${more} more, see all in Checks ↓` : "Details in Checks ↓"}
                     </button>
                   </li>
                 </ul>
@@ -690,7 +690,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
       {/* CODEOWNERS manual-merge requirement (#15/#26) */}
       {pr.human_merge?.required && (
         <div className="codeowners-callout" title="These files are protected: a code owner has to approve and merge changes to them.">
-          <div className="co-headline">⛔ A code owner must merge this — it changes protected files</div>
+          <div className="co-headline">⛔ A code owner must merge this. It changes protected files</div>
           <div className="co-detail">
             {botLogin} can't merge this. Ask a code owner to: <b>{pr.human_merge.owners.join(" + ")}</b>.
           </div>
@@ -706,9 +706,9 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
         if (!blocks.length) return null;
         const malicious = blocks.some((r) => r.startsWith("malicious"));
         const secret = blocks.some((r) => r.startsWith("secret-leak"));
-        const headline: string = malicious ? "⛔ Merge blocked — flagged malicious"
-          : secret ? "🔑 Merge blocked — committed secret"
-          : "⛔ Merge blocked — too big to scan for harmful code";
+        const headline: string = malicious ? "⛔ Merge blocked: flagged malicious"
+          : secret ? "🔑 Merge blocked: committed secret"
+          : "⛔ Merge blocked: too big to scan for harmful code";
         const threat = pr.threat_detail;
         const evidence = threat?.detail?.["secret-leak"];
         const scannedHead = threat?.against_head_sha;
@@ -799,7 +799,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
             </span>
           )}
           {split?.removes_tests && (
-            <span className="size-warn" title="This PR deletes more tests than it adds — check carefully">
+            <span className="size-warn" title="This PR deletes more tests than it adds. Check carefully">
               ⚠ removes more tests than it adds (−{split.test.deletions} / +{split.test.additions})
             </span>
           )}
@@ -813,7 +813,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
             {mergeDiff && (
             <button className={diffMode === "merge" ? "on" : ""} role="tab" aria-selected={diffMode === "merge"}
               onClick={() => setDiffMode("merge")}
-              title="The conflicted state a “Resolve merge conflicts” attempt paused on — the hunks before any resolution.">
+              title="The conflicted state a “Resolve merge conflicts” attempt paused on: the hunks before any resolution.">
               Merge diff
             </button>
             )}
@@ -827,7 +827,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
             {proposedPatch && (
             <button className={diffMode === "proposed" ? "on" : ""} role="tab" aria-selected={diffMode === "proposed"}
               onClick={() => setDiffMode("proposed")}
-              title="The change a parked autofix request would push to the contributor's branch when approved.">
+              title="The change this autofix would push to the contributor's branch once approved.">
               Proposed change
             </button>
             )}
@@ -847,7 +847,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
         ) : (diffMode === "merge" || diffMode === "merge3") && mergeDiff ? (
           <>
             <div className="diff-note">
-              ⚠ Where this PR and the current base collide — the conflicted hunks a
+              ⚠ Where this PR and the current base collide: the conflicted hunks a
               “Resolve merge conflicts” attempt paused on, before any resolution
               {conflictPaths.length > 0 && <> ({conflictPaths.length} file{conflictPaths.length === 1 ? "" : "s"})</>},
               not the PR's own change.
@@ -862,7 +862,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
                 {diff.note && <div className="diff-note">ℹ️ {diff.note}</div>}
                 {diff.diff
                   ? <DiffView diffText={diff.diff} onComment={(file, line) => setLineComment({ file, line })} blobUrl={blobUrl} anchored tiers={pr.risk_tier_files} />
-                  : <div className="diff-status muted">{diff.error ? `No diff — ${diff.error}` : "No diff (empty/no commits)."}{pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">GitHub ↗</a></>}</div>}
+                  : <div className="diff-status muted">{diff.error ? `No diff: ${diff.error}` : "No diff (empty/no commits)."}{pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">GitHub ↗</a></>}</div>}
               </>
             )}
           </>
@@ -876,7 +876,7 @@ export function PRDetailContent({ pr: prNum }: { pr: number }) {
 
 
 const STATUS_WORD: Record<ReviewDigest["status"], string> = {
-  pass: "passed its bar", fail: "below its bar", stale: "stale — reviewed an earlier commit",
+  pass: "passed its bar", fail: "below its bar", stale: "stale: reviewed an earlier commit",
   pending: "awaiting its verdict", na: "not active",
 };
 

@@ -25,7 +25,7 @@ export function shownIssues(
 // GitHub's close reason; null while the issue is open or its state is unknown.
 export function closedNote(issue: IssueLink): string | null {
   if (issue.state !== "closed") return null;
-  if (issue.state_reason === "not_planned") return "closed as not planned — this PR may no longer be wanted";
-  if (issue.state_reason === "duplicate") return "closed as a duplicate — check the issue it duplicates";
-  return "closed — it may already be fixed";
+  if (issue.state_reason === "not_planned") return "closed as not planned. This PR may no longer be wanted";
+  if (issue.state_reason === "duplicate") return "closed as a duplicate. Check the issue it duplicates";
+  return "closed. It may already be fixed";
 }

@@ -22,7 +22,7 @@ function ActionCard({ a, onFinished }: { a: SuggestedAction; onFinished: () => v
         {running && tail && <span className="muted small suggest-tail">{tail}</span>}
       </span>
       <button className="btn-secondary sm" disabled={running} onClick={run}
-        title="Run this job now — same run as the Control tab's button, streamed here.">
+        title="Run this job now. Same run as the Control tab's button, streamed here.">
         {running ? "Running…" : "▶ Run now"}
       </button>
     </div>

@@ -16,7 +16,7 @@ test("cell labels read as words", () => {
 test("next prefers the queue head, then the pool, then nothing", () => {
   const q = { pr: 8, issue: null, title: "b", status: "queued", source: "operator", queued_at: null, priority: null };
   assert.equal(nextText(lane({ queue: [q, q] }), null), "#8 · 2 queued");
-  assert.equal(nextText(lane({ pool: 4 }), null), "4 in hunter pool");
+  assert.equal(nextText(lane({ pool: 4 }), null), "4 to pick from");
   assert.equal(nextText(lane({ pool: 0 }), null), "nothing waiting");
   assert.equal(nextText(lane({ cells: [{ host: "a", state: "ai-paused" }] }), "2026-10-14T23:00:00Z"),
     "after AI resumes");
@@ -35,7 +35,7 @@ test("status line names working, off and offline machines and the AI hold", () =
 
 test("a lane off everywhere shows no pool", () => {
   assert.equal(nextText(lane({ pool: 2577, cells: [{ host: "a", state: "off" }, { host: "b", state: "stood-down" }] }), null), "—");
-  assert.equal(nextText(lane({ pool: 3, cells: [{ host: "a", state: "on" }] }), null), "3 in hunter pool");
+  assert.equal(nextText(lane({ pool: 3, cells: [{ host: "a", state: "on" }] }), null), "3 to pick from");
 });
 
 test("a paused lane reads paused and shows no pool", () => {

@@ -95,8 +95,8 @@ SETTINGS: tuple[Setting, ...] = (
     _b("TRIAGE_ISSUE_FIX_SUITE", "behavior", "Run the full suite on issue fixes",
        "A fix that clears its other checks also runs the repository's full test suite.",
        on_by_default=True),
-    _i("TRIAGE_ISSUE_FIX_HUNT_BUDGET", "behavior", "Issue-fix hunts per day", "5",
-       "How many attempts the issue-fix hunter starts on its own per UTC day."),
+    _i("TRIAGE_ISSUE_FIX_HUNT_BUDGET", "behavior", "Automatic issue fixes per day", "5",
+       "How many attempts the issue-fix worker starts on its own per UTC day."),
     _i("TRIAGE_ISSUE_FIX_MAX_LINES", "behavior", "Issue-fix size cap (lines)", "300",
        "The most changed lines an issue fix may carry."),
     Setting("TRIAGE_DESIGN_REVIEW", "behavior", "choice", "Design review", "gate",
@@ -113,7 +113,7 @@ SETTINGS: tuple[Setting, ...] = (
        "how many of its changed source lines they execute (advisory).",
        on_by_default=True),
     _b("TRIAGE_FIX_HUNT_SECURITY", "behavior", "Fix YELLOW security findings",
-       "The autofix hunter may queue a fix for a PR's current YELLOW security finding."),
+       "An idle autofix worker may queue a fix for a PR's current YELLOW security finding."),
     _b("TRIAGE_MERGE_COMPILE_PREFLIGHT", "behavior", "Compile before each merge",
        "Before a live merge from this machine, compile the PR over the latest default "
        "branch in the sandbox. Off, the merge relies on the repository's required CI.",
@@ -127,8 +127,8 @@ SETTINGS: tuple[Setting, ...] = (
     _b("TRIAGE_FIX_HUNT_REREVIEW", "behavior", "Ask reviewers to re-review",
        "Post a reviewer's mention as the bot when its verdict is stale on a PR whose CI is not failing.",
        on_by_default=True),
-    _i("TRIAGE_FIX_HUNT_LIMIT", "behavior", "Hunted fixes in flight", "3",
-       "The most hunter-queued agent fixes running at once."),
+    _i("TRIAGE_FIX_HUNT_LIMIT", "behavior", "Automatic fixes in flight", "3",
+       "The most automatically queued agent fixes running at once."),
     _i("TRIAGE_CLUSTER_DAILY_PRS", "behavior", "PRs clustered per day", "150",
        "PRs the clustering worker summarizes and places into clusters per UTC day."),
     _i("TRIAGE_CLUSTER_DAILY_CLUSTERS", "behavior", "Clusters analyzed per day", "30",
@@ -140,7 +140,7 @@ SETTINGS: tuple[Setting, ...] = (
     _i("TRIAGE_REREVIEW_BUDGET", "behavior", "Re-review requests per day", "40",
        "Reviewer re-review mentions, per worker per UTC day."),
     _i("TRIAGE_REREVIEW_WINDOW_DAYS", "behavior", "Re-review window (days)", "30",
-       "The re-review hunter asks only about PRs updated within this many days."),
+       "Re-reviews are requested only for PRs updated within this many days."),
     _i("TRIAGE_FIX_AUTOPUSH_MIN_TIER", "behavior", "Lowest risk tier pushed unattended", "2",
        "An unattended fix push needs every touched path at or above this risk tier "
        "(0 is the highest risk).", maximum=3),
@@ -163,7 +163,7 @@ SETTINGS: tuple[Setting, ...] = (
        "sandbox slot for its suite runs. Takes effect when the issue-fix lane next starts.",
        maximum=8),
     _i("TRIAGE_REVIEW_SLOTS", "machine", "Reviews at once", "1",
-       "How many security and design reviews the verify worker's hunter runs at once, "
+       "How many security and design reviews the verify worker runs at once, "
        "beside its sandbox verification. Each is agent work against the machine's AI "
        "capacity. Takes effect when the verify worker next starts.", maximum=4),
     _i("TRIAGE_SANDBOX_LARGE_CPUS", "machine", "CPUs per large phase", "auto",
@@ -173,15 +173,15 @@ SETTINGS: tuple[Setting, ...] = (
        "much free on this worker, before a full disk fails every sandbox run."),
     # --- worker lanes (the Setup page's worker switches) -----------------------------
     _b("TRIAGE_VERIFY_WORKER", "workers", "Verify worker", "This machine verifies PRs."),
-    _b("TRIAGE_VERIFY_AUTOHUNT", "workers", "Verify hunter",
+    _b("TRIAGE_VERIFY_AUTOHUNT", "workers", "Pick PRs to verify on its own",
        "An idle verify worker picks its own work."),
     _b("TRIAGE_FIX_WORKER", "workers", "Autofix worker", "This machine runs PR autofixes."),
-    _b("TRIAGE_FIX_AUTOHUNT", "workers", "Autofix hunter",
+    _b("TRIAGE_FIX_AUTOHUNT", "workers", "Queue branch updates on its own",
        "An idle autofix worker queues update and rebase actions itself."),
-    _b("TRIAGE_FIX_HUNT_FIX", "workers", "Hunt agent fixes",
-       "The autofix hunter may queue agent-written fixes."),
-    _b("TRIAGE_FIX_HUNT_RESOLVE", "workers", "Hunt conflict resolves",
-       "A conflicted hunted rebase may escalate to an agent resolve."),
+    _b("TRIAGE_FIX_HUNT_FIX", "workers", "Draft fixes on its own",
+       "An idle autofix worker may queue agent-written fixes."),
+    _b("TRIAGE_FIX_HUNT_RESOLVE", "workers", "Resolve merge conflicts on its own",
+       "An agent may resolve the conflicts in a rebase the worker queued itself."),
     Setting("TRIAGE_ABANDONED_CLOSE", "workers", "choice", "Close abandoned PRs", "off",
             "Close a contributor's PR as won't-fix when Greptile, the posted design findings, "
             "our rebase ask or CI blocked its newest commit and its author has been silent two "
@@ -193,7 +193,7 @@ SETTINGS: tuple[Setting, ...] = (
        "dry-run) per UTC day."),
     Setting("TRIAGE_FIX_HANDBACK", "workers", "choice", "Hand failed autofixes to the author",
             "dry-run",
-            "A hunted autofix the agents could not get past their own review is handed back "
+            "An automatic fix the agents could not get past their own review is handed back "
             "on GitHub: a comment asking the author to fix it, or a close when the author "
             "has been silent 30 days: live, dry-run (logged only), or off.", editable=True,
             choices=("live", "dry-run", "off")),
@@ -207,7 +207,7 @@ SETTINGS: tuple[Setting, ...] = (
     _b("TRIAGE_CLUSTER_WORKER", "workers", "Clustering worker",
        "This machine summarizes, clusters, and analyzes new PRs every hour, within the "
        "daily limits. One machine runs it at a time."),
-    _b("TRIAGE_ISSUE_FIX_HUNT", "workers", "Issue-fix hunter",
+    _b("TRIAGE_ISSUE_FIX_HUNT", "workers", "Fix reported issues on its own",
        "An idle issue-fix worker starts attempts on fresh issues itself."),
     Setting("TRIAGE_WORKER_ID", "workers", "text", "Worker name", "(host name)",
             "The name this machine stamps on its work.", editable=True),

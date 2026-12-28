@@ -132,13 +132,13 @@ export function Jobs({ specs, runtimes, suggestions, pipeline, focus, running, o
     return (
       <div key={spec.kind} id={`job-${spec.kind}`} className={suggestion ? "job-recommended" : "job-open"}>
         <div className="job-row-head">
-          {step != null && <span className="phase-step" title={`Step ${step} of the PR pipeline — run the lower steps first`}>{step}</span>}
+          {step != null && <span className="phase-step" title={`Step ${step} of the PR pipeline. Run the lower steps first`}>{step}</span>}
           <b>{spec.label}</b>
           {suggestion && <span className="chip chip-amber sm">recommended</span>}
           <span className="muted small">
             {spec.agentic
-              ? <span title="runs AI agents — costs tokens">🤖 agentic</span>
-              : <span title="no agents — costs nothing but time">⚙️ deterministic</span>}
+              ? <span title="runs AI agents, costs tokens">🤖 agentic</span>
+              : <span title="no agents, costs nothing but time">⚙️ deterministic</span>}
             {runtimes && <> · last run <LastRun lastRun={runtime?.last_run} failed={runtime} onOpenJob={onOpenJob} /></>}
             {takes && <> · takes {takes}</>}
           </span>
@@ -197,7 +197,7 @@ export function Jobs({ specs, runtimes, suggestions, pipeline, focus, running, o
         Check every PR we've acted on for how the author responded since (replies, reopens, new commits). Surfaces
         in the PR Explorer as the Updated column.
         {resp && <> · last scan: {resp.with_response} responded of {resp.checked} checked
-          {resp.failed.length > 0 && <span className="chip chip-red sm" style={{ marginLeft: 6 }}>⚠ {resp.failed.length} could not be checked (gh error) — their prior status was kept</span>}</>}
+          {resp.failed.length > 0 && <span className="chip chip-red sm" style={{ marginLeft: 6 }}>⚠ {resp.failed.length} could not be checked (gh error), so their prior status was kept</span>}</>}
       </div>
     </div>
   );

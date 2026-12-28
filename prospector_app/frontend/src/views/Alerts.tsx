@@ -16,9 +16,9 @@ type AlertSortKey = "number" | "source" | "severity" | "title" | "state" | "verd
 const DESC_FIRST = new Set<AlertSortKey>(["number", "severity", "links", "updated"]);
 
 const SOURCE_CHIP: Record<AlertSource, { label: string; cls: string; hint: string }> = {
-  "code-scanning": { label: "code scan", cls: "chip-blue", hint: "GitHub code scanning (CodeQL/SARIF) — security and quality findings with file locations" },
-  dependabot: { label: "dependabot", cls: "chip-purple", hint: "Dependabot — vulnerable dependency alerts" },
-  "secret-scanning": { label: "secret", cls: "chip-red", hint: "GitHub secret scanning — credentials already committed to the repository (distinct from the per-PR threat scan, which checks incoming diffs)" },
+  "code-scanning": { label: "code scan", cls: "chip-blue", hint: "GitHub code scanning (CodeQL/SARIF): security and quality findings with file locations" },
+  dependabot: { label: "dependabot", cls: "chip-purple", hint: "Dependabot: vulnerable dependency alerts" },
+  "secret-scanning": { label: "secret", cls: "chip-red", hint: "GitHub secret scanning: credentials already committed to the repository (distinct from the per-PR threat scan, which checks incoming diffs)" },
 };
 
 const SEVERITY_CLS: Record<AlertSeverity, string> = {
@@ -123,7 +123,7 @@ function DismissForm({ d, onDone }: { d: AlertDetail; onDone: () => void }) {
     <div className="detail-section">
       <h4>Dismiss upstream (as {botLogin})</h4>
       <div className="form-row">
-        <Select value={reason} onChange={(next) => setReason(next)} title="Dismissal reason — the exact vocabulary this alert source accepts">
+        <Select value={reason} onChange={(next) => setReason(next)} title="Dismissal reason, in the exact vocabulary this alert source accepts">
           {d.dismiss_reasons.map((x) => <option key={x} value={x}>{x}</option>)}
         </Select>
       </div>
@@ -131,7 +131,7 @@ function DismissForm({ d, onDone }: { d: AlertDetail; onDone: () => void }) {
         value={comment} onChange={(e) => setComment(e.target.value)} rows={2} />
       <div className="form-row">
         <button className="btn-secondary sm" disabled={busy} onClick={() => run(true)}>Preview (dry-run)</button>
-        <button className="btn-primary sm" disabled={busy || dryRun} title={dryRun ? "Live mode is off — switch off dry-run in the header" : "Dismiss this alert on GitHub"}
+        <button className="btn-primary sm" disabled={busy || dryRun} title={dryRun ? "Live mode is off. Switch off dry-run in the header" : "Dismiss this alert on GitHub"}
           onClick={() => run(false)}>Dismiss</button>
       </div>
       {result && (
@@ -317,7 +317,7 @@ function AlertsTable() {
   return (
     <>
       <p className="muted small">
-        GitHub repository security &amp; quality alerts — code scanning, Dependabot, and
+        GitHub repository security &amp; quality alerts: code scanning, Dependabot, and
         GitHub secret scanning (secrets already in the repo; the per-PR threat scan of
         incoming diffs is separate). Read and actioned as the configured bot App.
       </p>
@@ -325,7 +325,7 @@ function AlertsTable() {
         <div className="callout">
           No alert source is readable. Either the bot token can't be minted on this
           machine, or the GitHub App hasn't been granted the repository permissions
-          (Code scanning alerts, Dependabot alerts, Secret scanning alerts — read/write),
+          (Code scanning alerts, Dependabot alerts, Secret scanning alerts, all read/write),
           or the features are disabled on the repository. Run the alert ingest from the
           Control tab once access is granted.
         </div>
@@ -398,7 +398,7 @@ function AlertsTable() {
                     {identity(row)}
                     {!sub && (row.group_count ?? 0) > 0 && (
                       <button className="link-btn small row-expander"
-                        title="More alerts for this package — click to show them"
+                        title="More alerts for this package. Click to show them"
                         onClick={(e) => { e.stopPropagation(); toggleExpand(row.id); }}>
                         {expanded.has(row.id) ? "▾" : "▸"} +{row.group_count}
                       </button>
@@ -409,7 +409,7 @@ function AlertsTable() {
                     <StateChip r={row} />
                     {fixMergedOpen(row) && (
                       <span className="chip chip-blue sm"
-                        title="A linked PR is merged but the alert is still open — likely fixed, awaiting a dismissal or GitHub's re-check">
+                        title="A linked PR is merged but the alert is still open. Likely fixed, awaiting a dismissal or GitHub's re-check">
                         fix merged?
                       </span>
                     )}

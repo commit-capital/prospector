@@ -4,7 +4,7 @@ import { api, type PRRow } from "../api";
 /** Type a PR number or search by title; pick a result to add it. Used by the PR
  *  Differ tab and the cluster page's embedded comparison — the latter to pull in
  *  a PR that isn't a cluster member (e.g. a duplicate's canonical target). */
-export function AddPrSearch({ onAdd, exclude, placeholder = "add a PR — number or title…" }: {
+export function AddPrSearch({ onAdd, exclude, placeholder = "add a PR: number or title…" }: {
   onAdd: (n: number) => void;
   exclude: number[];
   placeholder?: string;

@@ -11,7 +11,7 @@ export function CommentEditor({
     <div className="sug-comment pr-actions-comment">
       <button className="sug-comment-toggle" onClick={onToggle}>
         📮 {botLogin} will post {isEdited && <span className="sug-edited" title="You edited this from the default wording">✎ edited</span>} {open ? "▾" : "▸"}
-        {!open && <span className="sug-comment-peek"> {value.replace(/\s+/g, " ").slice(0, 64) || "(empty — click to write)"}…</span>}
+        {!open && <span className="sug-comment-peek"> {value.replace(/\s+/g, " ").slice(0, 64) || "(empty, click to write)"}…</span>}
       </button>
       {open && (
         <div className="sug-comment-edit-box">

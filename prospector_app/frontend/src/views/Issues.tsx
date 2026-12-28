@@ -46,11 +46,11 @@ function IssueLink({ n, children }: { n: number; children?: React.ReactNode }) {
 }
 
 const DISP_CHIP: Record<IssueTriageDisposition, { cls: string; hint: string }> = {
-  "link-pr": { cls: "chip-green", hint: "An open PR already addresses this issue — see its linked PRs" },
+  "link-pr": { cls: "chip-green", hint: "An open PR already addresses this issue. See its linked PRs" },
   "close-dup": { cls: "chip-purple", hint: "Duplicate of its cluster's canonical issue" },
-  "close-fixed": { cls: "chip-blue", hint: "Already fixed by a merged PR — safe to close as fixed" },
-  "request-changes": { cls: "chip-yellow", hint: "Below the report bar — the reporter was asked to fix the report" },
-  "request-repro": { cls: "chip-yellow", hint: "Real but under-specified — needs reporter info (see asks)" },
+  "close-fixed": { cls: "chip-blue", hint: "Already fixed by a merged PR, safe to close as fixed" },
+  "request-changes": { cls: "chip-yellow", hint: "Below the report bar. The reporter was asked to fix the report" },
+  "request-repro": { cls: "chip-yellow", hint: "Real but under-specified. Needs reporter info (see asks)" },
   "needs-human": { cls: "chip-muted", hint: "Ambiguous, a judgement call, or a feature request" },
   "close-disputed": { cls: "chip-red", hint: "Prospector closed it and its author replied that it was wrong" },
 };
@@ -193,7 +193,7 @@ function DupGroupCard({ g }: { g: IssueDupGroup }) {
       <div className="dup-card-head">
         <div>
           <span className={`dup-keep${mode === "fixed" ? " dup-keep-off" : ""}`}
-                title={mode === "fixed" ? "Closed as fixed too — it is resolved by the merged PR" : "Kept as the canonical survivor"}>
+                title={mode === "fixed" ? "Closed as fixed too. It is resolved by the merged PR" : "Kept as the canonical survivor"}>
             {mode === "fixed" ? "CLOSE" : "KEEP"}</span> <IssueLink n={g.canonical} /> <b className="dup-canon-title">{g.canonical_title}</b>
           {results[g.canonical] && <span className={`chip chip-${chipTone(results[g.canonical].status)} sm`} title={results[g.canonical].detail}>{results[g.canonical].status}</span>}
           {g.cluster != null && (
@@ -236,8 +236,8 @@ function DupGroupCard({ g }: { g: IssueDupGroup }) {
 
       <textarea className="dup-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
         placeholder={mode === "fixed"
-          ? `Cleared — the default “fixed by #${fixer}” note will be posted…`
-          : `Cleared — the default “duplicate of #${g.canonical}” note will be posted…`} />
+          ? `Cleared. The default “fixed by #${fixer}” note will be posted…`
+          : `Cleared. The default “duplicate of #${g.canonical}” note will be posted…`} />
 
       <div className="dup-card-actions">
         <div className="split-btn" ref={menuRef}>
@@ -263,8 +263,8 @@ function DupGroupCard({ g }: { g: IssueDupGroup }) {
           )}
         </div>
         <span className="muted small">{mode === "fixed"
-          ? `posts a “fixed by #${fixer}” comment + closes #${g.canonical} and ${dupTargets.length} dup${dupTargets.length === 1 ? "" : "s"} as completed — reversible`
-          : `posts the “duplicate of #${g.canonical}” comment + closes each — reversible`}</span>
+          ? `posts a “fixed by #${fixer}” comment + closes #${g.canonical} and ${dupTargets.length} dup${dupTargets.length === 1 ? "" : "s"} as completed (reversible)`
+          : `posts the “duplicate of #${g.canonical}” comment + closes each (reversible)`}</span>
       </div>
     </section>
   );
@@ -409,17 +409,17 @@ function IssueCloseBar({
             placeholder={needsComment
               ? "Comment posted to each issue before it closes (required)…"
               : disposition === "fixed"
-                ? `Optional — defaults to a “fixed by #${fixedBy || "…"}” note…`
-                : `Optional — defaults to a “duplicate of #${canonical || "…"}” note…`} />}
+                ? `Optional, defaults to a “fixed by #${fixedBy || "…"}” note…`
+                : `Optional, defaults to a “duplicate of #${canonical || "…"}” note…`} />}
       <div className="dup-card-actions">
         <button className={`btn-primary sm ${!dryRun ? "btn-live" : ""}`} disabled={!canClose} onClick={confirm}>
           {`${dryRun ? "" : "● "}Close ${own ? ownCount : selected.length} issue${(own ? ownCount : selected.length) === 1 ? "" : "s"}${dryRun ? " (dry-run)" : ` as ${botLogin}`}…`}
         </button>
         <span className="muted small">
-          {own ? `closes ${disposition === "fixed" ? "“completed”, each fixed by its own PR" : "“duplicate”, each of its own canonical"} — reversible`
-            : disposition === "fixed" ? `closes “completed”, fixed by #${fixedBy || "…"} — reversible`
-            : disposition === "dup" ? `closes “duplicate” of #${canonical || "…"} — reversible`
-            : `closes “${disposition === "completed" ? "completed" : "not planned"}” — reversible`}
+          {own ? `closes ${disposition === "fixed" ? "“completed”, each fixed by its own PR" : "“duplicate”, each of its own canonical"} (reversible)`
+            : disposition === "fixed" ? `closes “completed”, fixed by #${fixedBy || "…"} (reversible)`
+            : disposition === "dup" ? `closes “duplicate” of #${canonical || "…"} (reversible)`
+            : `closes “${disposition === "completed" ? "completed" : "not planned"}” (reversible)`}
         </span>
       </div>
     </div>
@@ -507,7 +507,7 @@ const ISSUE_COLUMNS: IssueColumn[] = [
       {r.duplicates.length || "—"}
       {!sub && (r.dup_rows?.length ?? 0) > 0 && (
         <button className="link-btn small row-expander"
-          title="Duplicate issues folded under this one — click to show them"
+          title="Duplicate issues folded under this one. Click to show them"
           onClick={(e) => { e.stopPropagation(); toggleExpand(r.number); }}>
           {expanded.has(r.number) ? "▾" : "▸"} +{r.dup_rows!.length}
         </button>
@@ -634,7 +634,7 @@ function AllIssuesTable({
           title="Filter by the auto-fix factory's status for each issue">
           {FIX_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
         </Select>
-        <label className="muted small" title="Only issues a maintainer filed — the ones the auto-fix worker takes first">
+        <label className="muted small" title="Only issues a maintainer filed, which the auto-fix worker takes first">
           <input type="checkbox" checked={maintainerFilter} onChange={(e) => onMaintainerFilter(e.target.checked)} />
           Filed by a maintainer
         </label>
@@ -931,7 +931,7 @@ export default function Issues() {
         <p className="muted">
           GitHub issues from <code>{repoMeta?.repo ?? "the upstream repo"}</code>, clustered by the issue-triage pipeline and
           cross-linked to the PRs that may fix them. Link duplicates to a canonical issue and close them as{" "}
-          {botLogin} — reversible, gated, and logged like every other write.
+          {botLogin}. Each close is gated, logged and reversible.
         </p>
       </div>
 
@@ -959,7 +959,7 @@ export default function Issues() {
           </h2>
           {dupsLoaded && dupParam != null && !groups.some((g) => String(g.cluster) === dupParam) && (
             <div className="callout">
-              Cluster {dupParam} has no duplicate-triage card — its members aren't curated duplicates
+              Cluster {dupParam} has no duplicate-triage card. Its members aren't curated duplicates
               (a card needs a diagnosed canonical plus confirmed close-as-dup members).
             </div>
           )}

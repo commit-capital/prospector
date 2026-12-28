@@ -6,7 +6,7 @@ import type { JobRunner } from "./useJobRunner";
 /** Where a queued job stands: how many of its kind wait ahead of it and the
  *  jobs running now, each a button that switches the console to it. */
 function QueueNote({ queue, onOpen }: { queue: QueueSpot | null; onOpen: (id: number) => void }) {
-  if (queue == null) return <> — waiting for another run of this job to finish</>;
+  if (queue == null) return <>, waiting for another run of this job to finish</>;
   const running = queue.running.map((r, i) => {
     const target = r.pr != null ? ` (PR #${r.pr})` : r.cluster != null ? ` (cluster ${r.cluster})` : "";
     return (
@@ -43,7 +43,7 @@ function JobStatus({ meta, running, reconnecting, lastOutputAt, onStop, onOpen }
   if (reconnecting) {
     return (
       <span className="jobstatus-warn">
-        ↻ Lost the connection to the server (it may be restarting). Reconnecting — {meta.label} keeps running.
+        ↻ Lost the connection to the server (it may be restarting). Reconnecting. {meta.label} keeps running.
       </span>
     );
   }
@@ -57,7 +57,7 @@ function JobStatus({ meta, running, reconnecting, lastOutputAt, onStop, onOpen }
           : <span><b>{meta.label}</b> (job #{meta.id}) running · {fmtElapsed((now - started) / 1000)}
             {quiet != null && quiet >= 10 && <> · no output for {fmtElapsed(quiet)}</>}</span>}
         <button className="btn-secondary sm" onClick={onStop}
-          title="Stop this job: every process it started, its agents included, gets SIGTERM, then SIGKILL 10s later; a verify job's sandbox containers are removed.">■ Stop</button>
+          title="Stop this job: ends every process it started, including its agents. A verify job's sandbox containers are removed.">■ Stop</button>
       </>
     );
   }
@@ -89,7 +89,7 @@ export function JobLine({ runner }: { runner: JobRunner }) {
           ? <JobStatus meta={runner.meta} running={live} reconnecting={runner.reconnecting}
               lastOutputAt={runner.lastOutputAt} onStop={() => runner.meta && runner.stop(runner.meta.id)}
               onOpen={(id) => runner.meta && runner.attach(`/api/jobs/${id}/stream`, runner.meta.kind,
-                `↻ attached to job #${id} (${runner.meta.label}) — replaying its output so far…`)} />
+                `↻ attached to job #${id} (${runner.meta.label}), replaying its output so far…`)} />
           : <span>{runner.log[0]}</span>}
         <button className="linkish small" onClick={() => setShowOutput((v) => !v)} aria-expanded={showOutput}
           style={live ? undefined : { marginLeft: "auto" }}>

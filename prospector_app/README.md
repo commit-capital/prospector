@@ -1,18 +1,16 @@
 # Prospector web app
 
-A local human+AI review GUI over the repository configured by `TRIAGE_REPO`. It
-turns a large open-PR backlog into a fast review surface: a ranked cluster board,
-an all-PRs triage queue, an embedded diff viewer with agents' safety findings
-rendered **inline**, a live per-line chat with a codebase-expert agent, and
-controls to start triage jobs.
+A local web app for reviewing the open PRs of the repository configured by
+`TRIAGE_REPO`. It has a ranked cluster board, a queue of all PRs, a diff viewer
+that shows the agents' safety findings inline, a chat with an agent that can read
+the codebase, and controls to start triage jobs. The pipeline proposes a plan for
+each PR, and the operator approves or changes it.
 
-The human's job shrinks from re-analyzing PRs to **approving pre-made plans**.
-
-## Safety model (read this)
+## Safety model
 
 The app executor performs triage actions directly upstream as the configured
-GitHub App — comment, close, reopen, review, and gated merges (see the repo
-`CLAUDE.md`). Reads run as the local login. Executor writes are controlled and
+GitHub App: comment, close, reopen, review, and gated merges (see the repo
+`AGENTS.md`). Reads run as the local login. Executor writes are controlled and
 audited:
 
 - Every executor shell-out goes through `backend/safety_guard.py`, an allowlist that
@@ -21,8 +19,8 @@ audited:
   Reads (`gh` reads, `git` reads, `claude -p`, `python`) pass through. Unit-tested
   in `backend/tests/test_safety_guard.py`.
 - Writes mint the configured app's token via `get-bot-token.sh`. On any machine
-  where no token can be minted, every write is **forced to dry-run** — it
-  physically cannot post. Merges are additionally gated per-PR by
+  where no token can be minted, every write is **forced to dry-run** and
+  nothing is posted. Merges are additionally gated per-PR by
   `gates.merge_eligibility`. Every executor write, dry-runs included, is appended
   to the activity log.
 
@@ -81,7 +79,7 @@ Or separately:
 
 ```bash
 # backend
-uv sync                      # from the repo root — builds the locked 3.14.6 env
+uv sync                      # from the repo root; builds the locked 3.14.6 env
 uv run uvicorn prospector_app.backend.app:app --port 8787 --reload
 # frontend
 pnpm --dir prospector_app/frontend install
@@ -99,7 +97,7 @@ uv run uvicorn prospector_app.backend.app:app --port 8787   # open http://localh
 
 ```
 backend/   FastAPI API over the shared SQL store (data.py → service.py → app.py)
-           safety_guard.py — subprocess and bot-write allowlists (load-bearing)
+           safety_guard.py: subprocess and bot-write allowlists
 frontend/  Vite + React + TypeScript SPA
 agent/     Narrow helper commands and operating context for the Ask pane
 cache/     Per-machine session handles and regenerable diff data (gitignored)

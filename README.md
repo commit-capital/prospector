@@ -1,14 +1,12 @@
 # Prospector
 
-**Take back control of an overflowing GitHub repository.**
+Prospector triages the open pull requests and issues of a GitHub repository that
+gets more contributions than its maintainers can review. It groups related PRs,
+reviews and tests them, drafts fixes, and suggests which to merge, close or send
+back. Merging always waits for a human click, and so does every other
+upstream action unless you turn on a worker that acts on its own.
 
-In the age of AI, code is cheap. The cost has moved to the repository. Prospector
-works your open pull requests and issues down to repository inbox zero: it
-triages, tests, fixes, and merges contributions in repositories where the pace
-of contribution has outrun human review. Every upstream action still waits for
-a human click.
-
-It was built working down a real ~3,000-PR backlog. That deployment is
+It was built to work through a backlog of about 3,000 PRs. That deployment is
 written up in [docs/deployments/paperclip.md](docs/deployments/paperclip.md).
 
 ## Quick start

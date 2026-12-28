@@ -126,8 +126,8 @@ export function RunHistory({ hunt, fixQueue, range, onRange }: {
       {(shownHunt < huntTotal || (fixSummary != null && fixRuns.length < fixSummary.total)) && (
         <div className="muted small" style={{ marginTop: 4 }}>
           showing the latest {shownHunt} of {huntTotal} security and verify runs
-          {fixSummary != null && <> and {fixRuns.length} of {fixSummary.total} autofix runs</>} in this window —
-          narrow the range to see them all.
+          {fixSummary != null && <> and {fixRuns.length} of {fixSummary.total} autofix runs</>} in this window.
+          Narrow the range to see them all.
         </div>
       )}
     </Panel>

@@ -72,7 +72,7 @@ function AccountCard({ account: a }: { account: CapacityAccount }) {
         </>
       ) : budget == null ? (
         <div className="muted small">
-          No daily budget set — unattended AI work stays off until one is set on its machine's Setup tab.
+          No daily budget set. Unattended AI work stays off until one is set on its machine's Setup tab.
         </div>
       ) : (
         <div className="capacity-row">
@@ -91,7 +91,7 @@ function AccountCard({ account: a }: { account: CapacityAccount }) {
           ? <span className="capacity-ok">● Unattended AI work may start</span>
           : (
             <span className="capacity-paused">
-              Paused — {a.decision.reason}
+              Paused: {a.decision.reason}
               {a.decision.retry_at && ` · resumes ~${localTime(a.decision.retry_at)}`}
             </span>
           )}
@@ -139,7 +139,7 @@ export function Capacity({ state }: { state: CapacityState | null }) {
       {state == null ? <div className="muted small">Loading…</div>
         : state.accounts.length === 0
           ? <p className="muted small" style={{ margin: 0 }}>
-              No AI account known yet — a machine reports its account once its Claude CLI is signed in.
+              No AI account known yet. A machine reports its account once its Claude CLI is signed in.
             </p>
           : <div className="capacity-grid">{state.accounts.map((a) => <AccountCard key={a.key} account={a} />)}</div>}
     </Panel>

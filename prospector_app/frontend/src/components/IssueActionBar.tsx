@@ -8,10 +8,10 @@ import { Select } from "./Select";
 type IAct = "already-fixed" | "dup" | "not-planned" | "completed" | "comment";
 
 const OPTS: { v: IAct; label: string }[] = [
-  { v: "already-fixed", label: "close — already-fixed" },
-  { v: "dup", label: "close — dup of" },
-  { v: "not-planned", label: "close — not planned" },
-  { v: "completed", label: "close — completed" },
+  { v: "already-fixed", label: "close as already fixed" },
+  { v: "dup", label: "close as dup of" },
+  { v: "not-planned", label: "close as not planned" },
+  { v: "completed", label: "close as completed" },
   { v: "comment", label: "comment" },
 ];
 

@@ -10,7 +10,7 @@ export function ConflictChip({ live = false }: { live?: boolean }) {
   return (
     <Badge tone="red" sm title={live
       ? "Now has merge conflicts (was clean when this cluster was analyzed). The author needs to rebase before it can merge."
-      : "Has merge conflicts — the branch no longer merges cleanly onto the default branch. It can't be merged until the author rebases."}>
+      : "Has merge conflicts with the default branch. It can't be merged until the author rebases."}>
       merge conflicts
     </Badge>
   );
@@ -22,7 +22,7 @@ export function StackedChip({ stacked, on, base }: { stacked?: boolean; on?: num
   return (
     <Badge tone="grey" sm title={
       `Stacked on ${on != null ? `#${on}` : "another branch"} (base ${base ?? "unknown"}), not the `
-      + "default branch. It is never merge-ready and no hunter judges it until its base "
+      + "default branch. It is never merge-ready and no automated review runs on it until its base "
       + "merges and GitHub retargets it."}>
       {on != null ? `stacked on #${on}` : "stacked"}
     </Badge>
@@ -34,7 +34,7 @@ export function StackedChip({ stacked, on, base }: { stacked?: boolean; on?: num
 export function HumanMergeChip({ hm }: { hm?: HumanMerge | null }) {
   if (!hm?.required) return null;
   const paths = (hm.paths || []).slice(0, 8);
-  const tip = "Requires a human code-owner to merge — CODEOWNERS-gated paths:\n"
+  const tip = "Requires a human code-owner to merge. Paths protected by CODEOWNERS:\n"
     + paths.join("\n") + (hm.paths && hm.paths.length > 8 ? "\n…" : "")
     + (hm.owners?.length ? `\n\nOwners: ${hm.owners.join(", ")}` : "");
   return <Badge tone="red" sm title={tip}>human merge</Badge>;
@@ -46,7 +46,7 @@ export function DraftChip({ draft }: { draft?: boolean }) {
   if (!draft) return null;
   return (
     <Badge tone="grey" sm title={
-      "Draft PR — the author has not marked it ready for review. It can never be "
+      "Draft PR: the author has not marked it ready for review. It can never be "
       + "merge-recommended or merged; only close (dup / stale / fixed) or "
       + "request-changes actions apply."}>
       draft
@@ -61,7 +61,7 @@ export function SafetyChip({ v, findings }: { v: Safety; findings?: { severity: 
   const tone: BadgeTone = { GREEN: "green" as const, YELLOW: "amber" as const, RED: "red" as const }[v];
   const tip = findings && findings.length
     ? `${v} — ${findings.length} finding(s):\n` + findings.map((f) => `• [${f.severity}] ${f.title}`).join("\n")
-    : v === "GREEN" ? "GREEN — no safety issues found." : v;
+    : v === "GREEN" ? "GREEN: no safety issues found." : v;
   return <Badge tone={tone} title={tip}>{v}{findings && findings.length ? ` ·${findings.length}` : ""}</Badge>;
 }
 
@@ -75,7 +75,7 @@ const SEG: { key: string; label: string; tone: BadgeTone; count: (r: SafetyRollu
 export function SafetyRollupChip({ r, prs = [], emptyTip }: { r: SafetyRollup; prs?: SafetyPR[]; emptyTip?: string }) {
   const [hover, setHover] = useState<{ key: string; x: number; y: number } | null>(null);
   if (!r || (r.green + r.yellow + r.red + (r.unknown ?? 0)) === 0)
-    return <Badge tone="grey" title={emptyTip ?? "No PR routed to merge — nothing to security-audit."}>—</Badge>;
+    return <Badge tone="grey" title={emptyTip ?? "No PR routed to merge. Nothing to security-audit."}>—</Badge>;
 
   const forKey = (key: string) => prs.filter((p) => (p.verdict || "").toUpperCase() === key);
   const staleCount = (key: string) => forKey(key).filter((p) => p.fresh === false).length;
@@ -87,7 +87,7 @@ export function SafetyRollupChip({ r, prs = [], emptyTip }: { r: SafetyRollup; p
         return (
           <span key={s.key}
             className={`badge badge-${s.tone} rollup-seg${stale > 0 ? " rollup-seg-stale" : ""}`}
-            title={stale > 0 ? `${stale} of these verdict(s) are stale — the PR head moved or the review aged out, so the merge gate treats them as not run.` : undefined}
+            title={stale > 0 ? `${stale} of these verdict(s) are stale: the PR changed or the review aged out, so the merge gate treats them as not run.` : undefined}
             onMouseEnter={(e) => { const b = (e.target as HTMLElement).getBoundingClientRect(); setHover({ key: s.key, x: b.left, y: b.bottom }); }}>
             {s.label}{s.count(r)}{stale > 0 ? " ⟳" : ""}
           </span>
@@ -101,18 +101,18 @@ export function SafetyRollupChip({ r, prs = [], emptyTip }: { r: SafetyRollup; p
             return list.map((p) => (
               <div key={p.pr} className="safety-pop-pr">
                 <div className="safety-pop-head"><b>#{p.pr}</b> <span className={`sev sev-${p.verdict?.toLowerCase()}`}>{p.verdict}</span>{" "}
-                  {p.fresh === false && <><Badge tone="amber" sm title="The PR head moved since this review ran, or the review aged past the security window — the merge gate treats it as not run.">stale ⟳</Badge>{" "}</>}
+                  {p.fresh === false && <><Badge tone="amber" sm title="The PR changed since this review ran, or the review aged past the security window, so the merge gate treats it as not run.">stale ⟳</Badge>{" "}</>}
                   {p.gating
-                    ? <Badge tone="red" sm title="This PR is routed to merge by the briefing — its verdict gates the cluster.">gates merge</Badge>
-                    : <Badge tone="grey" sm title="Not routed to merge (being closed / folded / needs-human) — verdict is informational only.">info only</Badge>}{" "}
+                    ? <Badge tone="red" sm title="This PR is routed to merge by the briefing. Its verdict gates the cluster.">gates merge</Badge>
+                    : <Badge tone="grey" sm title="Not routed to merge (being closed / folded / needs-human), so the verdict is informational only.">info only</Badge>}{" "}
                   <span className="muted small">{p.title?.slice(0, 50)}</span></div>
                 {(p.verdict || "").toUpperCase() === "UNKNOWN"
-                  ? <div className="muted small">Not yet safety-reviewed — diagnose this cluster before merging.</div>
+                  ? <div className="muted small">No security review yet. Diagnose this cluster before merging.</div>
                   : p.findings.length === 0
                     ? <div className="muted small">No concerns flagged.</div>
                     : <ul className="safety-pop-findings">{p.findings.map((f, i) => <li key={i}>{f.title}</li>)}</ul>}
                 {p.fresh === false &&
-                  <div className="muted small">⟳ The PR changed since this review — re-run it before merging.</div>}
+                  <div className="muted small">⟳ The PR changed since this review. Re-run it before merging.</div>}
               </div>
             ));
           })()}
@@ -160,7 +160,7 @@ export function AckButton({ pr, ack, onAck }: { pr: number; ack: PRResponseAck |
   return (
     <button
       className="badge badge-grey sm ack-btn"
-      title="Mark as seen — hides it for every operator until a newer response arrives"
+      title="Mark as seen. Hides it for every operator until a newer response arrives"
       disabled={busy}
       onClick={async (e) => {
         e.stopPropagation();

@@ -171,7 +171,7 @@ export function DiffGrid({ prs, patches = [], rows, onRemove, groupByDisposition
                   ? <Diff viewType="unified" diffType={f.type} hunks={f.hunks}>
                       {(hunks: HunkData[]) => hunks.map((h) => <Hunk key={h.content} hunk={h} />)}
                     </Diff>
-                  : <span className="dg-blank-label">— not changed —</span>}
+                  : <span className="dg-blank-label">not changed</span>}
               </div>
             );
           })}

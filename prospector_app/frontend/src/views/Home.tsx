@@ -69,7 +69,7 @@ function SamplePR({ r, rowAction, onActionDone, reason, cameBack }: {
           </div>
         )}
       </td>
-      <td className="home-sample-pain mono small" title="Community Pain Score — linked-issue pain + PR engagement">
+      <td className="home-sample-pain mono small" title="Community Pain Score: linked-issue pain + PR engagement">
         {painLabel(r.pain_score)}
       </td>
       <td className="home-sample-issues small">
@@ -364,7 +364,7 @@ function HomeAutoFeedCard() {
           </>
         )}
         {items && items.length === 0 && (
-          <div className="muted small">Nothing yet — autonomous actions appear here as they land.</div>
+          <div className="muted small">Nothing yet. Automatic actions appear here as they happen.</div>
         )}
       </div>
     </div>
@@ -453,7 +453,7 @@ function SampleIssue({ r }: { r: IssueRow }) {
           <div className="small muted home-sample-reason"><AuthorReturnNote ret={r.author_return} /></div>
         )}
       </td>
-      <td className="home-sample-pain mono small" title="Pain rank — higher = more community impact">
+      <td className="home-sample-pain mono small" title="Pain rank: higher means more community impact">
         {painLabel(r.pain)}
       </td>
     </tr>
@@ -473,7 +473,7 @@ function IssueCardAction({ action, total, onDone }: {
   return (
     <div className="home-card-action">
       <button className="btn-secondary sm" disabled={running}
-        title="Run this job now — same run as the Control tab's button, streamed here."
+        title="Run this job now. Same run as the Control tab's button, streamed here."
         onClick={() => start(`/api/jobs/run/${action.kind}?count=${Math.min(action.batch, total)}`)}>
         {running ? "Running…" : `▶ ${action.label}`}
       </button>
@@ -608,7 +608,7 @@ export default function Home() {
     ),
     act: (
       <section key="act" className="home-col">
-        <div className="home-col-head muted">Your move — one click each</div>
+        <div className="home-col-head muted">Your move: one click each</div>
         {HOME_CARDS.filter((c) => c.column === "act").map(renderCard)}
         <HomeSecurityCard />
       </section>
@@ -616,7 +616,7 @@ export default function Home() {
     auto: (
       <section key="auto" className={"home-col" + (stalled ? " home-col-stalled" : "")}>
         <div className="home-col-head muted">
-          {stalled ? "Stalled — the workers are down" : "In motion — the workers clear these"}
+          {stalled ? "Stalled: the workers are down" : "In motion: the workers clear these"}
         </div>
         {HOME_CARDS.filter((c) => c.column === "auto").map(renderCard)}
         <HomeAutoFeedCard />
@@ -624,7 +624,7 @@ export default function Home() {
     ),
     handed: (
       <section key="handed" className="home-col">
-        <div className="home-col-head muted">Handed back — needs a person</div>
+        <div className="home-col-head muted">Handed back: needs a person</div>
         {HOME_CARDS.filter((c) => c.column === "handed").map(renderCard)}
       </section>
     ),

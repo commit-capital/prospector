@@ -234,7 +234,7 @@ export default function Threats() {
                     </td>
                     <td>
                       <span className={`chip ${STATE_CHIP[inc.state ?? ""] ?? "chip-muted"}`}
-                        title={inc.state === "merged" ? "This flagged PR merged — audit what it shipped." : undefined}>
+                        title={inc.state === "merged" ? "This flagged PR merged. Audit what it shipped." : undefined}>
                         {inc.state ?? "not in store"}
                       </span>
                     </td>

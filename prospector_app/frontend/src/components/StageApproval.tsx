@@ -18,7 +18,7 @@ export function ApproveButton({ pr, stage, head, onDone }: {
   const [busy, setBusy] = useState(false);
   const approve = async () => {
     const reason = window.prompt(`Approve #${pr}'s ${WHAT[stage] ?? stage} at ${head.slice(0, 7)}? `
-      + "Say why — it's logged to Activity. A new verdict replaces the approval.");
+      + "Say why. It's logged to Activity. A new verdict replaces the approval.");
     if (!reason?.trim()) return;
     setBusy(true);
     try {
