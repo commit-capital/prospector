@@ -19,9 +19,9 @@ function RawDiff({ diffText }: { diffText: string }) {
 }
 
 const TIER_TIP: Record<number, string> = {
-  0: "Tier 0: core or supply-chain code (orchestration, auth, CI, dependencies). A mistake here reaches everything — review this file with the most care.",
+  0: "Tier 0: core or supply-chain code (orchestration, auth, CI, dependencies). A mistake here reaches everything. Review this file with the most care.",
   1: "Tier 1: a high-risk area the repository's risk policy names. Review this file carefully.",
-  2: "Tier 2: ordinary source code, not a leaf. Its failures may not be visible or easy to reverse — read it carefully.",
+  2: "Tier 2: ordinary source code, not a leaf. Its failures may not be visible or easy to reverse, so read it carefully.",
 };
 
 interface Menu { x: number; y: number; file: string; line: number; key: string }

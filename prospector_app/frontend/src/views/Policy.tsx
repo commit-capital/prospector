@@ -153,15 +153,14 @@ export default function Policy() {
 
   return (
     <div className="pad">
-      <h2>📜 Policy — trust ladder</h2>
+      <h2>📜 Policy: trust ladder</h2>
       <p className="muted small" style={{ maxWidth: 720 }}>
         Each autonomous action type earns its rung from the record: agreement is
         how often a person accepts the agent&rsquo;s pick, reversal is how often the
         automation&rsquo;s work is undone or rejected, both over the last {ladder.window}{" "}
         judged events. The rung is recomputed on every read, so a reversal spike
-        demotes a type with no human action. The rung is a disclosure — the
-        autopush and hunt switches under Machines &amp; policy remain the
-        enforcement.
+        demotes a type with no human action. The rung only
+        reports the record. What runs on its own is set by the switches under Machines &amp; policy.
       </p>
       <table className="trust-table">
         <thead>

@@ -109,9 +109,9 @@ def classify(pr: Pr) -> dict | None:
     if pr.disposition in ("merge", None) and gates.blocked_on_security(pr):
         if pr.section("security") and pr.security_verdict != "GREEN":
             return _r("auto", "waiting", f"the security review was {pr.security_verdict} at "
-                                         "an earlier head; the security hunter reviews this one")
+                                         "an earlier head; the security worker reviews this one")
         return _r("auto", "waiting", "the deep security review has not run on this head; "
-                                     "the security hunter picks it up")
+                                     "the security worker picks it up")
     unscannable = gates.unscannable_reason(pr)
     if unscannable and pr.threat_verdict != "malicious":
         return _r("handed", "other", unscannable)
@@ -150,9 +150,9 @@ def classify(pr: Pr) -> dict | None:
         what = {"ci": "a fix for the CI this bot broke",
                 "security": "a fix from the security finding"}.get(str(objection), action)
         if objection == "security":
-            return _r("auto", "budgeted", "the hunter's next pick, behind the day's "
+            return _r("auto", "budgeted", "the automation's next pick, behind the day's "
                                           "continuation budget: " + what)
-        return _r("auto", "hunt", f"the hunter's next pick: {what}")
+        return _r("auto", "hunt", f"the automation's next pick: {what}")
     if design_comment.posted(pr) is not None:
         return _r("handed", "author-design", "waiting on the author to address the design "
                                              "findings posted on the PR")
@@ -178,7 +178,7 @@ def _merge_standing(pr: Pr) -> dict | None:
     if pr.disposition is None:
         # Not ready: the verify hunter runs only analyzed merge picks.
         return _r("auto", "waiting", "not analyzed yet; once the clustering lane picks "
-                                     "it to merge, the verify hunter runs its Test Run")
+                                     "it to merge, the verify worker tests it")
     gap = _unclear_check(pr)
     if gap is None:
         return _r("act", "merge-ready", "every check is clear; merge it")
@@ -275,10 +275,10 @@ def _merge_pick_gap(pr: Pr, check: dict) -> dict:
                                               f"({vr.get('error') or 'no error recorded'})")
             return _r("auto", "waiting", "verification hit a machine fault, not the PR; "
                                          "it re-runs automatically")
-        return _r("auto", "waiting", "verification has not run yet; the verify hunter picks it up")
+        return _r("auto", "waiting", "verification has not run yet; the verify worker picks it up")
     if key == "security":
         return _r("auto", "waiting", "the deep security review has not run yet; the security "
-                                     "hunter picks it up")
+                                     "worker picks it up")
     return _r("auto", "waiting", f"{name}: {detail or 'not clear yet'}")
 
 
@@ -288,7 +288,7 @@ def _rested(pr: Pr, req: dict, action: str) -> dict:
     if status == "pushed":
         return _r("auto", "waiting", "the bot pushed; waiting on the reviewer and CI")
     if status == "failed":
-        return _r("auto", "retry", "a machine failure; the hunter retries after its cooldown")
+        return _r("auto", "retry", "a machine failure; it retries automatically after a cooldown")
     text = str(req.get("refused_reason") or (req.get("result") or {}).get("detail")
                or req.get("error") or "")
     low = text.lower()
@@ -305,7 +305,7 @@ def _rested(pr: Pr, req: dict, action: str) -> dict:
         return _r("handed", "author-conflicts", text)
     if status == "cancelled":
         return _r("handed", "other", text or "cancelled at this head")
-    return _r("handed", "author-other", text or f"the hunter refused the {action}")
+    return _r("handed", "author-other", text or f"the automation refused the {action}")
 
 
 def _blocked(pr: Pr, action: str, why: str) -> dict:
@@ -318,7 +318,7 @@ def _blocked(pr: Pr, action: str, why: str) -> dict:
         # it waits on its author. The re-review hunter asks for a missing
         # verdict on a recently updated conflicted head.
         return _r("handed", "author-conflicts",
-                  f"needs a rebase, and the hunter leaves it to the author: {why}")
+                  f"needs a rebase, which is left to the author: {why}")
     if "stale or pending" in low or "awaiting" in low or "review stale" in low:
         return _r("auto", "waiting", "waiting on a reviewer verdict for this head; "
                                      "the worker asks for it")
@@ -333,7 +333,7 @@ def _blocked(pr: Pr, action: str, why: str) -> dict:
     if "returned red" in low:
         return _r("handed", "security-red", why)
     if action == "update":
-        return _r("handed", "author-ci", f"{gates.CI_UNREPORTED}; the hunter will not: {why}")
+        return _r("handed", "author-ci", f"{gates.CI_UNREPORTED}; not updated automatically: {why}")
     if "no gate a fix could clear" in low:
         dem = gates.merge_demotion(pr)
         if dem is not None:
@@ -342,15 +342,15 @@ def _blocked(pr: Pr, action: str, why: str) -> dict:
                 return _r("handed", "author-verify", reason)
             if "yellow" in reason.lower():
                 if settings.fix_hunt_fix() and settings.fix_hunt_security():
-                    return _r("auto", "budgeted", "a YELLOW finding the hunter fixes as an "
-                                                  "objection, behind the day's budget")
+                    return _r("auto", "budgeted", "a YELLOW finding the automation will try to fix, "
+                                                  "behind the day's budget")
                 return _r("handed", "security-yellow", reason)
             if "draft" in reason.lower():
                 return _r("handed", "author-other", reason)
             return _r("handed", "asks", reason or "the analysis asks for changes")
         if pr.disposition == "merge":
             _ok, missing = gates.merge_eligibility(pr)
-            return _r("auto", "waiting", f"a merge pick the verify and security hunters "
+            return _r("auto", "waiting", f"a merge pick the verify and security workers "
                                          f"finish: {missing}")
         asks = pr.asks or []
         return _r("handed", "asks", str(asks[0]) if asks else (pr.rationale or why))

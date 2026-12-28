@@ -360,7 +360,7 @@ def test_an_unanalyzed_pr_without_a_security_review_waits_on_the_hunter(store):
     del rec["analysis"], rec["security"]
     out = _classify(store, rec)
     assert (out["column"], out["bucket"]) == ("auto", "waiting")
-    assert "security hunter" in out["reason"]
+    assert "security worker" in out["reason"]
 
 
 def test_a_merge_pick_whose_verification_hit_a_machine_fault_is_in_motion(store):

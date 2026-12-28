@@ -78,7 +78,7 @@ export function useJobRunner(onSettled: () => void): JobRunner {
       },
       onError: (named) => {
         setLog((l) => [...l, named
-          ? "⚠ lost the job's output stream — reload this page to reattach"
+          ? "⚠ lost the job's output stream. Reload this page to reattach"
           : "⚠ the job didn't start: the server refused it (one may already be running, or the count is invalid) or couldn't be reached"]);
         settle();
       },
@@ -103,7 +103,7 @@ export function useJobRunner(onSettled: () => void): JobRunner {
         .sort((a, b) => b.id - a.id)[0];
       const live = newest("running") ?? newest("queued");
       if (live) attach(`/api/jobs/${live.id}/stream`, live.kind,
-        `↻ reattached to job #${live.id} (${live.label}) — replaying its output so far…`);
+        `↻ reattached to job #${live.id} (${live.label}), replaying its output so far…`);
     }).catch(() => {});
     return () => closeRef.current?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only: reattach check runs once

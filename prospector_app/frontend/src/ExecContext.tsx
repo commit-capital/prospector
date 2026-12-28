@@ -206,8 +206,8 @@ export function ExecProvider({ children }: { children: ReactNode }) {
     setDryRun(next);
     setActionTick((n) => n + 1);
     pushToast(
-      next ? "Dry-run mode — actions only preview; nothing is posted."
-           : `● LIVE mode — actions now post upstream as ${identities[0]?.id ?? "the configured bot"}.`,
+      next ? "Dry-run mode: actions only preview; nothing is posted."
+           : `● LIVE mode. Actions now post upstream as ${identities[0]?.id ?? "the configured bot"}.`,
       next ? "yellow" : "green");
   }, [identities, livePossible, pushToast, storeWriteBlock]);
 

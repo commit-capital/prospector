@@ -23,8 +23,8 @@ function RunningMeta({ host, online }: { host?: string | null; online: boolean }
   if (online) return <div className="muted small">on {host}</div>;
   return (
     <div className="small queue-warn"
-      title={`${host}'s worker has stopped heartbeating, so this run is not progressing. Restart the worker on ${host}, then re-queue if the row doesn't recover.`}>
-      on {host} — worker offline?
+      title={`${host}'s worker has stopped responding, so this run is not progressing. Restart the worker on ${host}, then re-queue if the row doesn't recover.`}>
+      on {host} (worker offline?)
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function FixTable({ queue, onChanged }: { queue: FixQueue; onChanged: () 
                         <span className={e.resolvable ? "chip chip-green sm" : "chip chip-amber sm"}
                           title={e.resolvable
                             ? "The action produced a change and the compile preflight did not reject it."
-                            : "The change is parked, but its compile preflight did not pass."}>
+                            : "The change is waiting for you, but it did not pass the compile check."}>
                           {e.resolvable ? PARKED_READY[e.action] ?? "✅ Ready" : "⚠ Needs a look"}
                         </span>
                         {e.auto_review && (
@@ -148,7 +148,7 @@ export function FixTable({ queue, onChanged }: { queue: FixQueue; onChanged: () 
                           <button className="btn-primary sm" disabled={busy != null}
                             onClick={() => act(e.pr, "approve")}
                             title={dryRun
-                              ? "Dry run: preview what this would push — nothing reaches GitHub until you switch to Live."
+                              ? "Dry run: preview what this would push. Nothing reaches GitHub until you switch to Live."
                               : `Push this ${e.action} to PR #${e.pr} as ${pushIdentity?.login ?? "the machine user"}.`}>
                             {busy === e.pr ? "…" : dryRun ? "✓ Push (dry run)" : "✓ Push"}
                           </button>
@@ -162,7 +162,7 @@ export function FixTable({ queue, onChanged }: { queue: FixQueue; onChanged: () 
                       {e.status === "refused" && e.conflict_paths.length > 0 && (
                         <button className="btn-secondary sm" disabled={busy != null}
                           onClick={() => act(e.pr, "escalate")}
-                          title={`Re-queue the rebase as you rather than the hunter. An operator-queued rebase that pauses on these conflicts hands them to the agent resolver, and the result parks here for your review. Conflicted: ${e.conflict_paths.join(", ")}`}>
+                          title={`Re-queue the rebase as your own request. An agent then tries to resolve these conflicts, and the result waits here for your review. Conflicted: ${e.conflict_paths.join(", ")}`}>
                           {busy === e.pr ? "…" : "⤴ Escalate to agent resolve"}
                         </button>
                       )}

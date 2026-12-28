@@ -30,7 +30,7 @@ const TEARDOWN = "./teardown-worker-machine.sh";
  *  option per checkbox; the page composes the command from them. */
 const TEARDOWN_PARTS: { flag: "artifacts" | "vm" | "packages"; label: string; hint: string }[] = [
   { flag: "artifacts", label: "Remove this machine's sandbox artifacts",
-    hint: "the base images, the hardened sandbox image, the scratch clone under ~/.pr-triage-verify, and this machine's base pin in the store — several gigabytes" },
+    hint: "the base images, the hardened sandbox image, the scratch clone under ~/.pr-triage-verify, and this machine's base pin in the store (several gigabytes)" },
   { flag: "vm", label: "Delete the Docker VM",
     hint: "stops and deletes the Colima VM, which reserves 12 GB of memory while it runs" },
   { flag: "packages", label: "Uninstall the container runtime",
@@ -51,23 +51,23 @@ const SWITCHES: { key: string; id?: string; label: string; hint: string;
   { key: "TRIAGE_VERIFY_AUTOHUNT", label: "Look for work on its own",
     hint: "when nothing is queued, pick healthy pull requests and run security reviews and tests on them without being asked" },
   { key: "TRIAGE_FIX_WORKER", label: "Prepare fixes",
-    hint: "when someone clicks a fix in the app, do the work here — bring the contributor's branch up to date, or have the AI draft a fix. Every result waits here for a person's approval before anything is pushed",
+    hint: "when someone clicks a fix in the app, do the work here: bring the contributor's branch up to date, or have the AI draft a fix. Every result waits here for a person's approval before anything is pushed",
     needs: ["push_identity"] },
   { key: "TRIAGE_FIX_AUTOHUNT", label: "Queue branch updates on its own",
     hint: "spot pull requests that have fallen behind the default branch and queue the branch update without being asked",
     needs: ["push_identity"] },
   { key: "TRIAGE_FIX_HUNT_FIX", label: "Draft fixes on its own",
-    hint: "spot pull requests that pass their tests but scored below the review bar, and have the AI draft a fix without being asked — or, when the reviewer's only complaint is the description, a new description that follows the template. One try per version of the pull request, and each draft waits for approval",
+    hint: "spot pull requests that pass their tests but scored below the review bar, and have the AI draft a fix without being asked, or, when the reviewer's only complaint is the description, a new description that follows the template. One try per version of the pull request, and each draft waits for approval",
     needs: ["push_identity", "fix_policy"] },
   { key: "TRIAGE_FIX_HUNT_RESOLVE", label: "Resolve merge conflicts on its own",
-    hint: "when a branch update it queued runs into a real conflict, have the AI resolve it instead of giving up — the result waits for approval, with its reasoning per file",
+    hint: "when a branch update it queued runs into a real conflict, have the AI resolve it instead of giving up. The result waits for approval, with its reasoning per file",
     needs: ["push_identity"] },
   { key: "TRIAGE_FIX_AUTOPUSH", parts: ["update", "rebase"], label: "Push branch updates without asking",
     hint: "a branch update or rebase that passes the build check is pushed straight to the contributor's branch instead of waiting here for approval. AI-drafted fixes always wait",
     needs: ["push_identity"] },
   { key: "TRIAGE_FIX_AUTOPUSH", id: "TRIAGE_FIX_AUTOPUSH:resolve", parts: ["resolve"],
     label: "Push agent-resolved conflicts without asking",
-    hint: "an AI conflict resolution is pushed only after two independent AI reviewers both fail to find anything wrong with it, the tests related to the conflicted files pass in the sandbox, and the files are not high-risk — anything less waits here for you, with the reviewers' reasons",
+    hint: "an AI conflict resolution is pushed only after two independent AI reviewers both fail to find anything wrong with it, the tests related to the conflicted files pass in the sandbox, and the files are not high-risk. Anything less waits here for you, with the reviewers' reasons",
     needs: ["push_identity"] },
   { key: "TRIAGE_ISSUE_FIX_WORKER", label: "Fix reported issues",
     hint: "when someone queues an issue fix in the app, reproduce it here in a sealed-off container and have the AI draft a fix: the fix must turn the reproduction green while leaving the surrounding tests passing. Every result waits here for a person's approval before anything is opened upstream" },
@@ -94,11 +94,11 @@ const isOn = (flags: WorkerFlags, s: { key: string; parts?: string[] }): boolean
 const EXPLAIN: Record<string, string> = {
   docker: "The program that runs sealed-off, throwaway containers. Every pull request is tested inside one, so its code never runs directly on this computer.",
   sandbox_image: "The sealed-off container those tests run in. It holds no passwords or keys and cannot reach the internet.",
-  base_pin: "This computer's own copy of the project's default branch — the “before” that each pull request is compared against to prove its fix works.",
+  base_pin: "This computer's own copy of the project's default branch, the “before” that each pull request is compared against to prove its fix works.",
   verify_flag: "The background job on this computer that tests queued pull requests.",
-  push_identity: "The GitHub account that fixes are pushed to contributors' branches under — yours, or a separate one. Only needed for fixing pull requests, not for testing them.",
+  push_identity: "The GitHub account that fixes are pushed to contributors' branches under: yours, or a separate one. Only needed for fixing pull requests, not for testing them.",
   fix_flag: "The background job on this computer that updates branches and drafts fixes.",
-  fix_policy: "The project's permission for the AI to draft fixes without being asked: a short list in profile.json of what it may try to fix. Only “Draft fixes on its own” needs it — testing, branch updates, and fixes a person asks for all work without it.",
+  fix_policy: "The project's permission for the AI to draft fixes without being asked: a short list in profile.json of what it may try to fix. Only “Draft fixes on its own” needs it. Testing, branch updates, and fixes a person asks for all work without it.",
 };
 
 /** The lane flags whose presence means this machine has been signed up to
@@ -210,7 +210,7 @@ export default function Setup() {
 
   return (
     <div className="pad">
-      <h2>Machines &amp; policy — {readiness.host}</h2>
+      <h2>Machines &amp; policy: {readiness.host}</h2>
       <p className="muted small">
         This page sets up the computer you are using right now. Each computer
         that does work is set up on its own; the Control tab shows all of them.
@@ -346,7 +346,7 @@ function SlackAlertsCard() {
       });
       setOn(state.slack_alerts);
       setUrl("");
-      setNote({ ok: true, text: state.slack_alerts ? "saved — send a test message to check it"
+      setNote({ ok: true, text: state.slack_alerts ? "saved. Send a test message to check it"
                                                    : "alerts turned off on this machine" });
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -360,8 +360,8 @@ function SlackAlertsCard() {
     setNote(null);
     try {
       const { ok } = await api.notifyTest();
-      setNote(ok ? { ok: true, text: "test message posted — check the channel" }
-                 : { ok: false, text: "Slack did not take the test message — check the URL" });
+      setNote(ok ? { ok: true, text: "test message posted. Check the channel" }
+                 : { ok: false, text: "Slack did not take the test message. Check the URL" });
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -389,7 +389,7 @@ function SlackAlertsCard() {
         <li>Copy the Webhook URL it shows and paste it here.</li>
       </ol>
       <input type="password" autoComplete="off" spellCheck={false} value={url}
-        placeholder={on ? "a webhook is set — paste a new one to replace it"
+        placeholder={on ? "a webhook is set. Paste a new one to replace it"
                         : "https://hooks.slack.com/services/…"}
         onChange={(e) => setUrl(e.target.value)} style={{ width: "100%" }} />
       {problem && <p className="chip chip-red sm">{problem}</p>}
@@ -479,8 +479,7 @@ function WorkerSection(
       )}
       {optedIn && blockers.length > 0 && (
         <p className="muted small">
-          This computer is signed up for work but cannot do it right now —
-          the {blockers.length === 1 ? "row marked" : "rows marked"} “needed”
+          This computer is signed up for work but cannot do it right now. The {blockers.length === 1 ? "row marked" : "rows marked"} “needed”
           below {blockers.length === 1 ? "says" : "say"} why.
         </p>
       )}
@@ -488,7 +487,7 @@ function WorkerSection(
       {blockers.length > 0 && (
         <section>
           <p>
-            One command installs everything missing and turns the work on — run
+            One command installs everything missing and turns the work on. Run
             it in your own terminal, from the repo root:
           </p>
           <pre className="log-tail">{COMMAND}</pre>
@@ -499,7 +498,7 @@ function WorkerSection(
           </button>
           <p className="muted small">
             First-time setup takes roughly 10&nbsp;GB of disk and 15–30 minutes,
-            most of it building this machine's sandbox base — the rows below turn
+            most of it building this machine's sandbox base. The rows below turn
             green as it works through them. While the worker is on, its container
             runtime keeps a virtual machine running that reserves 12&nbsp;GB of
             memory. Re-running the command on a ready machine changes nothing.
@@ -620,7 +619,7 @@ function UnprovisionSection(
       {more && (
         <div>
           {anyOn && (
-            <p className="muted small">Stop running work first — the options stay off while a lane is on.</p>
+            <p className="muted small">Stop running work first. The options stay off while a lane is on.</p>
           )}
           {TEARDOWN_PARTS.map((p) => (
             <div key={p.flag}>
@@ -771,10 +770,10 @@ function CapacityForm({ initial, host }: { initial: CapacityAccount; host: strin
         <strong>{account.label}</strong>
         {others.length > 0 && <span className="muted"> · shared with {others.join(", ")}</span>}
       </p>
-      {!account.policy_saved && <p className="muted small">Using the defaults — review and save.</p>}
+      {!account.policy_saved && <p className="muted small">Using the defaults. Review and save.</p>}
       <p className="muted small">
         {subscription
-          ? "Work the automation starts on its own — hunted reviews, tests, and fixes — begins only while this account's 5-hour usage is under the cap in effect and, with weekly pacing on, its weekly usage is on pace. Work you start yourself is never held. Every machine signed in to this account shares these settings."
+          ? "Work the automation starts on its own (reviews, tests, and fixes) begins only while this account's 5-hour usage is under the cap in effect and, with weekly pacing on, its weekly usage is on pace. Work you start yourself is never held. Every machine signed in to this account shares these settings."
           : "Work the automation starts on its own stops for the day once its spend on this account reaches the daily budget. Work you start yourself is never held. Every machine signed in to this account shares these settings."}
       </p>
       <div className="capacity-form">
@@ -948,8 +947,8 @@ function KeyFlow({ mode, onDone }: { mode: "me" | "dedicated"; onDone: () => voi
     <div className="welcome-field">
       {mode === "me" && (
         <p className="muted small">
-          Fixes land as you, and this key — passphrase-less, held on this
-          machine — reaches every repository your account can push to. Fine for
+          Fixes land as you, and this key (no passphrase, held on this
+          machine) reaches every repository your account can push to. Fine for
           a computer you control; a dedicated account bounds it to this one.
         </p>
       )}
@@ -958,7 +957,7 @@ function KeyFlow({ mode, onDone }: { mode: "me" | "dedicated"; onDone: () => voi
           <li>Create the GitHub user (its own email; turn on 2FA, “Keep my email
             addresses private”, and “Block command line pushes that expose my email”).</li>
           <li>Add it to the repository as an <strong>outside collaborator with
-            Write</strong> — maintainer edits unlock on push access to the base repo.</li>
+            Write</strong>. The account needs push access to the base repo to edit contributors' branches.</li>
           <li>Name it here, then generate a key below and add the public half to
             {" "}<em>that</em> account's SSH keys.</li>
         </ol>
@@ -1017,7 +1016,7 @@ function KeyFlow({ mode, onDone }: { mode: "me" | "dedicated"; onDone: () => voi
       {account && (key || (ownKey && keyFile.trim() !== "")) && (
         <div className="welcome-actions">
           <button className="btn-primary" disabled={busy != null} onClick={() => void check()}>
-            {busy === "probe" ? "asking GitHub…" : "I added it — check and save"}
+            {busy === "probe" ? "asking GitHub…" : "I added it. Check and save"}
           </button>
           <span className="muted small">asks GitHub which account the key opens, then writes the identity</span>
         </div>
@@ -1149,13 +1148,13 @@ function ShareSection() {
       <label className="small">
         <input type="checkbox" checked={includeKey}
           onChange={(e) => setIncludeKey(e.target.checked)} />
-        {" "}Also let the teammate act as the bot — includes the App's private
+        {" "}Also let the teammate act as the bot. This includes the App's private
         key, so approved actions execute for real from their machine too.
       </label>
       <label className="small">
         <input type="checkbox" checked={includePushKey}
           onChange={(e) => setIncludePushKey(e.target.checked)} />
-        {" "}Also let the teammate's machine push fixes — includes this machine's
+        {" "}Also let the teammate's machine push fixes. This includes this machine's
         contributor-push identity and its SSH private key, so they can turn on
         autofix. Each copy widens where a credential with push to contributors'
         branches lives.
@@ -1165,7 +1164,7 @@ function ShareSection() {
         {includeKey && includePushKey ? ", the bot's private key, and the contributor-push SSH key"
           : includeKey ? " and the bot's private key"
           : includePushKey ? " and the contributor-push SSH key" : ""}.
-        Send it through a password manager or a direct message — never a
+        Send it through a password manager or a direct message, never a
         channel with history.
       </p>
       <div>

@@ -93,7 +93,7 @@ function FixBanner({ d, onChanged }: { d: IssueDetail; onChanged: () => void }) 
         <div>
           <div className="vb-headline">
             {req.status === "queued" ? "Queued" : "Running"}: {req.action}
-            {req.source === "hunter" ? " (picked by the hunter)" : ""}
+            {req.source === "hunter" ? " (picked automatically)" : ""}
           </div>
           <div className="vb-detail">
             {req.requested_by && <>asked by {req.requested_by} · </>}
@@ -128,7 +128,7 @@ function FixBanner({ d, onChanged }: { d: IssueDetail; onChanged: () => void }) 
       <div>
         <div className="vb-headline">{STATUS_LABEL[status]}{partial && " · partial fix"}</div>
         {status === "question"
-          ? <div className="vb-detail">The agents read the report differently — the question is below.</div>
+          ? <div className="vb-detail">The agents read the report differently. The question is below.</div>
           : d.fix_reason && <div className="vb-detail">{d.fix_reason}</div>}
       </div>
     </div>
@@ -184,13 +184,13 @@ function FixActions({ d, onChanged }: { d: IssueDetail; onChanged: () => void })
         ) : (
           <div className="muted small">
             Sending it back revises the fix and pushes the revision onto #{pr} as one more commit
-            {dryRun ? " — in dry run, the revision runs and nothing is pushed" : ""}.
+            {dryRun ? " (in dry run, the revision runs and nothing is pushed)" : ""}.
             A revision that doesn't end fixed leaves #{pr} as it is.
           </div>
         )}
         <textarea className="fix-goal" rows={3} value={text}
           placeholder={pr == null
-            ? "Not quite? Say what to change — or that it should start over — and send it back."
+            ? "Not quite? Say what to change, or that it should start over, and send it back."
             : `Say what to change in the fix on #${pr}.`}
           onChange={(e) => setText(e.target.value)} aria-label="Your comments on the fix" />
         <div className="row-actions">
@@ -360,7 +360,7 @@ function FixRunBody({ run, followup, linked }: {
                   ? "fail on the base too" : "fail"}</li>
             )}
             {proof.suite && (
-              <li>Full suite: {proof.suite.skipped ? `skipped — ${proof.suite.skipped}`
+              <li>Full suite: {proof.suite.skipped ? `skipped: ${proof.suite.skipped}`
                 : proof.suite.confirmed ? `new failures: ${(proof.suite.new_failures ?? []).join(", ")}`
                 : `no new failures (${proof.suite.excluded ?? 0} already failing on the base)`}</li>
             )}
@@ -423,7 +423,7 @@ function ReviewRounds({ rounds }: { rounds: IssueFixRound[] }) {
             {r.claims.map((c, i) => (
               <li key={`t${i}`} className="muted">
                 Tested “{c.defect}”: {c.status === "shown"
-                  ? <>a test fails with the fix applied ({c.paths.join(", ")})</> : <>not shown — {c.why}</>}
+                  ? <>a test fails with the fix applied ({c.paths.join(", ")})</> : <>not shown: {c.why}</>}
               </li>
             ))}
             {r.responses.map((x, i) => (

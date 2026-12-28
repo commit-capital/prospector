@@ -85,7 +85,7 @@ export function InfoTip({ entry, why, children, cue = true, focusable = true, cl
                 </div>
               )}
               {why?.stale && (
-                <div className="glo-stale">⟳ Stale — the PR head moved since this analysis ran.</div>
+                <div className="glo-stale">⟳ Stale. The PR head moved since this analysis ran.</div>
               )}
               {renderedEntry.triggers && !why?.rationale && (
                 <div className="glo-pop-triggers">{renderedEntry.triggers}</div>

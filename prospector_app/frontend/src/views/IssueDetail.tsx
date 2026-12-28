@@ -35,7 +35,7 @@ export function IssueDetailContent({ issue }: { issue: number }) {
           {d.subsystem && <span className="chip chip-muted sm">{d.subsystem}</span>}
           {d.cluster != null && (
             <Link className="chip chip-blue" to={`/issues?dup=${d.cluster}`}
-                  title="This issue's dedup cluster — opens the Close-out tab (the card appears once the cluster is curated as duplicates)">
+                  title="This issue's dedup cluster. Opens the Close-out tab (the card appears once the cluster is curated as duplicates)">
               cluster {d.cluster}</Link>
           )}
           <a className="chip chip-muted" href={d.url} target="_blank" rel="noreferrer">GitHub ↗</a>

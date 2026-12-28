@@ -114,16 +114,16 @@ export function AgentSuggestion({ pr, suggestion, compact = false, commentSameAs
           <span className="sug-label">
             {TONE_ICON[tone]} Agent suggests: <b>{label}</b>
             {accept && (reversible
-              ? <span className="rev-badge rev-ok" title="Reversible — closes can be reopened, comments deleted.">reversible</span>
-              : <span className="rev-badge rev-perm" title="PERMANENT — a merge cannot be undone. Review carefully.">⚠ permanent</span>)}
+              ? <span className="rev-badge rev-ok" title="Reversible: closes can be reopened, comments deleted.">reversible</span>
+              : <span className="rev-badge rev-perm" title="PERMANENT: a merge cannot be undone. Review carefully.">⚠ permanent</span>)}
             {runState && <> <RunBadge rs={runState} compact /></>}
           </span>
-          {!compact && <span className="sug-why">{rationale}{mergeBlocked && (manualMerge ? " · (CODEOWNERS — needs a human owner)" : ` · (no ${botLogin} token on this machine — dry-run only)`)}</span>}
+          {!compact && <span className="sug-why">{rationale}{mergeBlocked && (manualMerge ? " · (CODEOWNERS, needs a human owner)" : ` · (no ${botLogin} token on this machine, dry-run only)`)}</span>}
         </div>
         {accept && (
           <button className={`btn-primary sm btn-stable ${busy ? "is-busy" : ""} ${!dryRun ? "btn-live" : ""}`} onClick={doAccept} disabled={busy || manualMerge}
-            title={manualMerge ? "Requires a human code-owner merge — CODEOWNERS path."
-              : mergeBlocked ? `No ${botLogin} token on this machine — merges run as ${botLogin} and need the bot key (dry-run only).` : ""}>
+            title={manualMerge ? "Requires a human code-owner merge (CODEOWNERS path)."
+              : mergeBlocked ? `No ${botLogin} token on this machine. Merges run as ${botLogin} and need the bot key (dry-run only).` : ""}>
             <span className="btn-stable-label">{result ? "✓ done" : manualMerge ? "⛔ manual merge" : alreadyDone ? "↻ act again" : dryRun ? "Accept (dry)" : "● Accept"}</span>
             {busy && <span className="spinner btn-stable-spinner" aria-hidden="true" />}
           </button>
@@ -136,14 +136,14 @@ export function AgentSuggestion({ pr, suggestion, compact = false, commentSameAs
 
       {manualMerge && humanMerge && (
         <div className="sug-manual" title="These files are protected: a code owner has to approve and merge changes to them.">
-          ⛔ <b>A code owner must merge this — it changes protected files.</b>{" "}
+          ⛔ <b>A code owner must merge this. It changes protected files.</b>{" "}
           Ping {humanMerge.owners.join(" + ")} to merge.
           <div className="sug-manual-paths">{humanMerge.paths.slice(0, 6).join(" · ")}{humanMerge.paths.length > 6 ? " …" : ""}</div>
         </div>
       )}
 
       {needs_verify && (
-        <div className="sug-verify" title="The AI's evidence here is thin — check it before firing.">⚠ Needs your check: {needs_verify}</div>
+        <div className="sug-verify" title="The AI's evidence here is thin. Check it before you act.">⚠ Needs your check: {needs_verify}</div>
       )}
 
       {bot_comment ? (
@@ -162,7 +162,7 @@ export function AgentSuggestion({ pr, suggestion, compact = false, commentSameAs
               <div className="sug-comment-edit-box">
                 {staleEdit && isEdited && (
                   <div className="sug-stale-edit" title="The action changed, so the suggested wording was regenerated.">
-                    ⚠ The action changed — the suggestion was updated, but you're still posting your earlier edit.
+                    ⚠ The action changed and the suggestion was updated, but you're still posting your earlier edit.
                     Reset to use the new suggested wording.
                   </div>
                 )}
@@ -186,7 +186,7 @@ export function AgentSuggestion({ pr, suggestion, compact = false, commentSameAs
           </div>
         )
       ) : isMerge ? (
-        <div className="sug-comment muted-note">↳ merges via squash — no comment is posted.</div>
+        <div className="sug-comment muted-note">↳ merges via squash, and no comment is posted.</div>
       ) : null}
     </div>
   );

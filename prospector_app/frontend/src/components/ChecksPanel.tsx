@@ -90,7 +90,7 @@ export function ChecksPanel({ c, stages, headSha, actions, bodies, opened }: {
       </div>
       {anyStale && (
         <div className="checks-stale-note small" role="status">
-          ⚠ This PR is now at <code>{headSha?.slice(0, 7) ?? "a newer commit"}</code> — rows marked
+          ⚠ This PR is now at <code>{headSha?.slice(0, 7) ?? "a newer commit"}</code>. Rows marked
           “older commit” describe an earlier commit until they're redone.
         </div>
       )}

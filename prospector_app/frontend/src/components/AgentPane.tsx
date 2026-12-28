@@ -35,10 +35,10 @@ function AgentReadinessHelp({ ready }: { ready: ChatReady }) {
     <p className="muted small">
       The agent runs the <b>{cli}</b> on this computer, under your own login.{" "}
       {ready.problem === missing
-        ? <>It isn't installed here — <a href={installUrl}
+        ? <>It isn't installed here. See <a href={installUrl}
             target="_blank" rel="noreferrer">{installLabel}</a>, then check again.</>
         : ready.problem === "not logged in"
-          ? <>It isn't logged in — run <code>{login}</code> in a terminal, then check again.</>
+          ? <>It isn't logged in: run <code>{login}</code> in a terminal, then check again.</>
           : ready.problem === "Codex authentication is not file-backed"
             ? <>Its login is not file-backed. Set <code>cli_auth_credentials_store = "file"</code> in
                 your Codex config, run <code>codex login</code>, then check again.</>
@@ -476,7 +476,7 @@ function AgentPane({ anchor, open, setOpen, clearAnchor, pending, clearPending, 
   const resume = useCallback(() => {
     if (streaming) return;
     setInterrupted(false);
-    send("Continue where you left off — the previous turn was cut off before it finished.");
+    send("Continue where you left off: the previous turn was cut off before it finished.");
   }, [streaming, send]);
 
   // stop an in-flight answer (#14): kill the backend subprocess and release the UI.
@@ -652,7 +652,7 @@ function AgentPane({ anchor, open, setOpen, clearAnchor, pending, clearPending, 
               <div className="agentpane-log" ref={logRef} onScroll={handleLogScroll}>
                 {msgs.length === 0 && (
                   <p className="muted small ap-hint">
-                    Ask anything about {displaySubj.label} — {securitySubject
+                    Ask anything about {displaySubj.label}, such as {securitySubject
                       ? <>"is this still exploitable?", "do you agree with the find-fixed result?".</>
                       : <>"is this safe to merge?", "what's the root cause here?". Click a diff line for a per-line popup.</>}
                   </p>

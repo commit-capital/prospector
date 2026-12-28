@@ -163,7 +163,7 @@ function StaleHatch({ x, width, y, height, patternId }:
         </pattern>
       </defs>
       <rect x={x} y={y} width={width} height={height} fill={`url(#${patternId})`}>
-        <title>after the last successful ingest — no data</title>
+        <title>after the last successful ingest: no data</title>
       </rect>
     </>
   );
@@ -876,7 +876,7 @@ export function ActivitySummary({ onQuickFilter }: ActivitySummaryProps) {
                 <span className="chip chip-muted sm" style={{ marginLeft: 6 }}>{reopened.length}</span>
               </div>
               {reopened.length === 0 ? (
-                <div className="muted small">None — no PR or issue we closed has been reopened or followed up by its author.</div>
+                <div className="muted small">None. No PR or issue we closed has been reopened or followed up by its author.</div>
               ) : (
                 <>
                   <ul className="act-reopened-list">

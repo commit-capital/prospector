@@ -250,13 +250,13 @@ def _need_rows(inp: Inputs, machines: list[Machine], fq: list[dict]) -> list[Nee
     runs = sum(len(g["prs"]) for g in inp["failed_runs"])
     if runs:
         groups = sorted((g["lane"], g["reason"], tuple(sorted(g["prs"]))) for g in inp["failed_runs"])
-        out.append(need(f"failed-runs:{digest(groups)}", "failed-runs", f"{runs} failed hunter "
+        out.append(need(f"failed-runs:{digest(groups)}", "failed-runs", f"{runs} failed automatic "
                         f"run{'s' if runs != 1 else ''}", count=runs, groups=inp["failed_runs"]))
     parked = [e for e in fq if e.get("status") == "awaiting-review"]
     if parked:
         oldest = min((e.get("queued_at") or "" for e in parked), default="") or None
         out.append(need(f"parked:{digest(sorted(str(e.get('pr')) for e in parked))}", "parked",
-                        f"{len(parked)} parked change"
+                        f"{len(parked)} change"
                         f"{'s' if len(parked) != 1 else ''} waiting for your push",
                         at=oldest, count=len(parked), lane="autofix"))
     return out

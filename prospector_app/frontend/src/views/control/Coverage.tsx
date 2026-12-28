@@ -42,7 +42,7 @@ function PhaseCard({ icon, label, step, lastRun, failed, onOpenJob, done, total,
             <span><b>{done.toLocaleString()}</b> / {total.toLocaleString()} {totalLabel ?? "PRs"} {stale !== undefined ? "current" : "done"}</span>
             {pending > 0 && (
               <span className="phase-card-pending"
-                title="stale: computed before the PR's latest push — a re-run re-covers it. never: no run has reached this PR yet.">
+                title="stale: computed before the PR's latest push; a re-run updates it. never: no run has reached this PR yet.">
                 {pending.toLocaleString()} pending
                 {stale !== undefined && never !== undefined && stale > 0 && never > 0
                   && ` (${stale.toLocaleString()} stale · ${never.toLocaleString()} never)`}

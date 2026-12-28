@@ -19,7 +19,7 @@ function NeedRow({ need, onChanged, onReviewParked, onMute }: {
       ? <button className="btn-sm" disabled={busy} onClick={() => run(() => api.workerHealthResume(need.host!, need.lane!))}>{busy ? "Resuming…" : "Resume"}</button>
       : need.kind === "offline" && need.host
         ? <button className="btn-sm" disabled={busy} onClick={() => run(() => api.standDown(need.host!))}
-            title="Mark this machine off on purpose. It reads as working again the next time one of its workers beats.">
+            title="Mark this machine as switched off. It shows as working again when one of its workers next checks in.">
             {busy ? "…" : "Stand down"}</button>
         : need.kind === "parked"
           ? <button className="btn-sm" onClick={onReviewParked}>Review</button>

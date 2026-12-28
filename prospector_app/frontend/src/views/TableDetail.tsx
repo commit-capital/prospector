@@ -114,7 +114,7 @@ export default function TableDetail() {
                     return (
                       <th key={c.name} className={c.json ? "col-json" : "col-sortable"}
                         onClick={() => sortClick(c)}
-                        title={c.json ? "expanded from the JSON data column — not sortable/filterable" : "click to sort"}>
+                        title={c.json ? "expanded from the JSON data column, not sortable/filterable" : "click to sort"}>
                         {c.name}{arrow}
                       </th>
                     );

@@ -75,7 +75,7 @@ export function PRStatusBlock({ prNum, reload, onRun, onScrollTo, onActed }: {
   };
   const quickClick = () => {
     if (standing.bucket === "approve-parked") {
-      void act(dryRun ? "parked change approved (dry run)" : "parked change approved",
+      void act(dryRun ? "change approved (dry run)" : "change approved",
         () => api.approveFix(prNum, dryRun), dryRun ? "yellow" : "green");
     } else onScrollTo(standing.bucket === "malicious" ? "pr-actions" : "pr-checks");
   };
@@ -118,7 +118,7 @@ export function PRStatusBlock({ prNum, reload, onRun, onScrollTo, onActed }: {
                 Run {LANE_NAME[next.lane]} now</button>);
             case "merge": return <button key={a} className="btn-primary sm" onClick={() => onScrollTo("pr-actions")}>Merge…</button>;
             case "quick-click": return <button key={a} className="btn-primary sm" disabled={busy} onClick={quickClick}>
-              {standing.bucket === "approve-parked" ? "Approve the parked change" : "Take me to it"}</button>;
+              {standing.bucket === "approve-parked" ? "Approve the waiting change" : "Take me to it"}</button>;
             case "ask-agent": return seed && (
               <button key={a} className="btn-primary sm" onClick={() => askFresh(seed)}>🤖 Ask the agent why it's stalled</button>);
             case "re-attempt": return <button key={a} className="btn-secondary sm" disabled={busy} onClick={reattempt}>Re-attempt with my notes…</button>;

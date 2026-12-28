@@ -17,8 +17,8 @@ const KIND_ICON: Record<string, string> = {
 };
 const KIND_TIP: Record<string, string> = {
   merge: "A PR was merged upstream as {bot}.",
-  close: "A PR was closed (with a comment) as {bot} — reopenable.",
-  "issue-close": "A GitHub issue was closed (with a comment) as {bot} — as a duplicate or as fixed by a merged PR.",
+  close: "A PR was closed (with a comment) as {bot}. It can be reopened.",
+  "issue-close": "A GitHub issue was closed (with a comment) as {bot}, either as a duplicate or as fixed by a merged PR.",
   comment: "A comment was posted on a PR as {bot}.",
   review: "A review (approve / request changes / comment) was submitted on a PR as {bot}.",
   "line-comment": "An inline comment was posted on one line of a PR's diff as {bot}.",
@@ -30,7 +30,7 @@ const KIND_TIP: Record<string, string> = {
   "pr-edit": "A PR's description was rewritten as {bot}.",
   "issue-fix-rerun": "The failed CI jobs on an issue-fix PR were re-run as {bot}.",
   "issue-file": "A part of a report that a merged issue-fix PR left unaddressed was filed as {bot}, as a sub-issue of the report.",
-  "issue-fix": "An operator directed an issue's fix — asked for one, sent it back, answered, approved, chose another PR, or cancelled. Recorded in Prospector; nothing posted upstream.",
+  "issue-fix": "An operator directed an issue's fix: asked for one, sent it back, answered, approved, chose another PR, or cancelled. Recorded in Prospector; nothing posted upstream.",
   resubmit: "A contributor PR branch was pushed to (a fix, a rebase, a base merge, or a conflict resolution) through the guarded resubmit flow.",
   "pr-replace": "A replacement PR was opened as {bot} for a PR whose fork branch could not be pushed to. The original PR was left as it was.",
   reopen: "A closed PR was reopened and the bot's closing comment removed.",
@@ -42,11 +42,11 @@ const STATUS_TIP: Record<string, string> = {
   executed: "The action was carried out upstream.",
   merged: "The PR was merged.",
   reopened: "The PR was reopened.",
-  error: "The action failed — see Detail.",
-  blocked: "Refused by the safety gate — see Detail.",
-  skipped: "Skipped — no change made.",
-  started: "A live merge began — its outcome is a later event on the same PR.",
-  recorded: "A decision saved in Prospector — nothing was posted upstream.",
+  error: "The action failed. See Detail.",
+  blocked: "Refused by the safety gate. See Detail.",
+  skipped: "Skipped, no change made.",
+  started: "A live merge began. Its outcome is a later event on the same PR.",
+  recorded: "A decision saved in Prospector. Nothing was posted upstream.",
 };
 
 // Outcome of a live action, mirroring activity.py's DONE_STATUSES / FAILED_STATUSES
@@ -189,7 +189,7 @@ export default function Activity() {
     <div className="activity">
       <div className="detail-head">
         <h1>📋 Activity log</h1>
-        <p className="muted">Everything the team has done on PRs and issues — posts, closes, reopens, fix decisions, and handoff emits. Combined audit trail; filter by teammate with “who”.</p>
+        <p className="muted">Everything the team has done on PRs and issues: posts, closes, reopens, fix decisions, and handoff emits. Combined audit trail; filter by teammate with “who”.</p>
       </div>
 
       <ActivitySummary onQuickFilter={handleQuickFilter} />
@@ -202,7 +202,7 @@ export default function Activity() {
           <div className="segmented">
             {(["all", "live", "dry"] as const).map((m) => (
               <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}
-                title={m === "live" ? "Real actions sent upstream." : m === "dry" ? "Simulated actions — logged, never sent." : "Both live and dry-run events."}>{m}</button>
+                title={m === "live" ? "Real actions sent upstream." : m === "dry" ? "Simulated actions. Logged, never sent." : "Both live and dry-run events."}>{m}</button>
             ))}
           </div>
         </div>
@@ -211,7 +211,7 @@ export default function Activity() {
           <div className="segmented">
             {(["all", "succeeded", "failed"] as const).map((o) => (
               <button key={o} className={outcome === o ? "on" : ""} onClick={() => setOutcome(o)}
-                title={o === "succeeded" ? "Only actions that landed upstream." : o === "failed" ? "Only attempts that errored, were blocked, or skipped." : "All outcomes — successes and failures."}>{o}</button>
+                title={o === "succeeded" ? "Only actions that landed upstream." : o === "failed" ? "Only attempts that errored, were blocked, or skipped." : "All outcomes: successes and failures."}>{o}</button>
             ))}
           </div>
         </div>
@@ -230,7 +230,7 @@ export default function Activity() {
       <div className="muted small activity-count">
         {shown.length} shown
         {windowTruncated && (
-          <span title={`These counts cover only the most recent ${FETCH_LIMIT} logged events — older actions are off-screen, so this is not an all-time total. For all-time disposition counts see the progress bar above.`}>
+          <span title={`These counts cover only the most recent ${FETCH_LIMIT} logged events. Older actions are off-screen, so this is not an all-time total. For all-time disposition counts see the progress bar above.`}>
             {" "}<span className="chip chip-muted sm">most recent {FETCH_LIMIT}</span>
           </span>
         )}

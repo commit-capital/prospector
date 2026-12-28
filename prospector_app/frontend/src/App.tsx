@@ -51,7 +51,7 @@ class FlyoutLoadBoundary extends Component<FlyoutLoadBoundaryProps, FlyoutLoadBo
         <div className="flyout-scrim" onClick={this.props.onDismiss} />
         <aside className="flyout flyout-load-error" role="alert" aria-label="Details failed to load">
           <h2>Couldn&rsquo;t open details</h2>
-          <p>This part of the cockpit didn&rsquo;t load. Reload the page to try again.</p>
+          <p>This part of the app didn&rsquo;t load. Reload the page to try again.</p>
           <div className="flyout-load-actions">
             <button className="btn-primary" onClick={() => window.location.reload()}>Reload</button>
             <button className="btn-secondary" onClick={this.props.onDismiss}>Dismiss</button>
@@ -218,8 +218,8 @@ function DryRunBadge() {
   const dryRunTitle = storeWriteBlock
     ? storeWriteBlock
     : livePossible
-    ? "Toggle dry-run / live. Dry run previews every action you take in the UI — upstream posts and PR-branch pushes alike — without touching GitHub."
-    : `No ${botLogin} token on this machine — dry-run only${liveError ? ` (${liveError})` : ""}`;
+    ? "Toggle dry-run / live. Dry run previews every action you take in the UI, including upstream posts and PR-branch pushes, without touching GitHub."
+    : `No ${botLogin} token on this machine, dry-run only${liveError ? ` (${liveError})` : ""}`;
   const title = flags
     ? [dryRunTitle, "", ...autonomyTooltip(flags, botLogin, pushIdentity?.login)].join("\n")
     : dryRunTitle;
@@ -270,7 +270,7 @@ function SettingsMenu() {
     setRetrying(true);
     try {
       const ok = await retryLive();
-      pushToast(ok ? `${botLogin} token minted — live mode is available.` : `Still no ${botLogin} token.`,
+      pushToast(ok ? `${botLogin} token minted. Live mode is available.` : `Still no ${botLogin} token.`,
         ok ? "green" : "yellow", ok ? undefined : { detail: liveError || undefined });
     } finally {
       setRetrying(false);
@@ -301,7 +301,7 @@ function SettingsMenu() {
               user pushes to PR head branches over SSH. */}
           <div className="settings-row" title={livePossible
             ? `Comments, closes, reviews and merges on ${meta?.repo ?? "the triage repo"} are posted as the ${botLogin} GitHub App.`
-            : `No ${botLogin} token on this machine — upstream posts preview as dry-run only.${liveError ? ` (${liveError})` : ""}`}>
+            : `No ${botLogin} token on this machine. Upstream posts preview as dry-run only.${liveError ? ` (${liveError})` : ""}`}>
             <span className="muted small" style={{ flex: 1 }}>
               Posts to {meta?.display_name ?? "the triage repo"} as <b>{botLogin}</b>
             </span>
@@ -311,7 +311,7 @@ function SettingsMenu() {
           </div>
           <div className="settings-row" title={pushIdentity?.available
             ? `Autofix pushes to contributors' PR branches are made as the ${pushIdentity.login} GitHub user over its SSH key.`
-            : "No contributor-push identity on this machine — autofix pushes run elsewhere (see Setup)."}>
+            : "No contributor-push identity on this machine. Autofix pushes run elsewhere (see Setup)."}>
             <span className="muted small" style={{ flex: 1 }}>
               Pushes to PR branches as <b>{pushIdentity?.login ?? "—"}</b>
             </span>
@@ -367,10 +367,10 @@ function WorkStatusBadge() {
               {a.action ? ` · ${a.action}` : ""}{a.step ? ` · ${a.step}` : ""}</span>
             <span className={a.worker_online && !a.worker_outdated ? "muted" : "work-status-stuck"}>
               {a.host ?? "?"} · {a.worker_outdated
-                ? "needs updating — run is stuck"
+                ? "needs updating, run is stuck"
                 : a.worker_online
                   ? `started ${agoPhrase(a.started_at)}`
-                  : "worker offline — run is stuck"}
+                  : "worker offline, run is stuck"}
             </span>
           </div>
         ))}
@@ -397,7 +397,7 @@ function WorkStatusBadge() {
           <div key={`${w.lane}-${w.host}`} className="work-status-row">
             <span className="muted">{w.lane} worker · {w.host ?? "?"}</span>
             <span className={w.online ? "work-status-ok" : "muted"}>
-              {w.online ? "online" : `offline · last beat ${agoPhrase(w.last_beat)}`}
+              {w.online ? "online" : `offline · last seen ${agoPhrase(w.last_beat)}`}
             </span>
           </div>
         ))}
@@ -423,7 +423,7 @@ function LiveStatus() {
   };
   return (
     <button className="live-status" onClick={refresh} disabled={busy}
-      title="Live PR state (open / closed / merged) fetched from GitHub — the same view every operator sees. Click to refresh now.">
+      title="Live PR state (open / closed / merged) fetched from GitHub, the same view every operator sees. Click to refresh now.">
       {busy ? "↻ syncing…" : `live · ${at ? timeAgo(at) : "—"}`}
     </button>
   );

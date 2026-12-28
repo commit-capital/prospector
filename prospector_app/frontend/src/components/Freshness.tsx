@@ -20,7 +20,7 @@ export function FreshnessBar({ f, updatedAt }: { f: FreshnessState; updatedAt?: 
       {lead}
       {f.changed
         ? <>⚠ {f.changed} PR{f.changed === 1 ? "" : "s"} changed upstream · PR data refreshed {f.at}</>
-        : <>✓ PR data refreshed at {f.at} — no upstream changes</>}
+        : <>✓ PR data refreshed at {f.at}, no upstream changes</>}
     </span>
   );
 }
@@ -47,7 +47,7 @@ export function FreshnessCallout({ diverged, onRerunAnalysis, conflictAction, re
       {shown.map((d, i) => <div key={i}>⚠ {d.message}</div>)}
       {needsReanalysis && onRerunAnalysis && (
         <button className="btn-secondary sm" style={{ marginTop: 6 }} onClick={onRerunAnalysis} disabled={rerunning}
-          title="Refresh this PR's facts and re-classify it against its current head — clears this warning.">
+          title="Refresh this PR's facts and re-classify it against its current head. Clears this warning.">
           {rerunning ? "Running…" : "↻ Re-run Analysis for this PR"}
         </button>
       )}

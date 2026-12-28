@@ -30,7 +30,7 @@ export function nextText(lane: OverviewLane, aiRetryAt: string | null): string {
   if (lane.cells.length > 0 && lane.cells.every((c) => c.state === "ai-paused")) {
     return aiRetryAt ? "after AI resumes" : "waiting for AI";
   }
-  if (lane.pool != null && lane.pool > 0) return `${lane.pool} in hunter pool`;
+  if (lane.pool != null && lane.pool > 0) return `${lane.pool} to pick from`;
   return lane.pool != null || lane.cells.some((c) => c.state === "on") ? "nothing waiting" : "—";
 }
 

@@ -26,9 +26,9 @@ const ERROR_KIND_LABEL: Record<string, string> = {
 function FaultBadge({ fault }: { fault: VerifyFault }) {
   if (!fault) return null;
   const spec: Record<"pr" | "system" | "judgment", { cls: string; text: string; title: string }> = {
-    pr: { cls: "chip-red", text: "the PR's fault", title: "Verification failed because of the pull request itself — its test, its rebase state, or a regression it introduces. The author needs to act." },
-    system: { cls: "chip-yellow", text: "harness fault — not the PR", title: "Verification could not run or complete because of the harness or infrastructure (an errored run, a hold, an unhealthy sandbox). This says nothing about the PR; re-queue once the harness is fixed." },
-    judgment: { cls: "chip-purple", text: "needs your call", title: "The signals disagree or the reproduction was flaky — the phase can't resolve it. A human must read the evidence and decide." },
+    pr: { cls: "chip-red", text: "the PR's fault", title: "Verification failed because of the pull request itself: its test, its rebase state, or a regression it introduces. The author needs to act." },
+    system: { cls: "chip-yellow", text: "harness fault, not the PR", title: "Verification could not run or complete because of the harness or infrastructure (an errored run, a hold, an unhealthy sandbox). This says nothing about the PR; re-queue once the harness is fixed." },
+    judgment: { cls: "chip-purple", text: "needs your call", title: "The signals disagree or the reproduction was flaky. The phase can't resolve it. A human must read the evidence and decide." },
   };
   const s = spec[fault];
   return <span className={`chip ${s.cls} sm`} style={{ marginLeft: 8 }} title={s.title}>{s.text}</span>;
@@ -44,7 +44,7 @@ function LaneChips({ lanes }: { lanes: NonNullable<VerifySignals["lanes"]> | und
         <span
           key={name}
           className={`chip sm ${e.exit === 0 ? "chip-green" : e.skipped ? "chip-muted" : "chip-red"}`}
-          title={e.cmd ? `${e.cmd}${e.duration_s != null ? ` — ${e.duration_s}s` : ""}${e.error_excerpt ? ` — ${e.error_excerpt}` : ""}${e.skipped ? ` — skipped: ${e.skipped}` : ""}` : name}
+          title={e.cmd ? `${e.cmd}${e.duration_s != null ? ` — ${e.duration_s}s` : ""}${e.error_excerpt ? ` — ${e.error_excerpt}` : ""}${e.skipped ? `, skipped: ${e.skipped}` : ""}` : name}
         >
           {name} {e.exit === 0 ? "✓" : e.skipped ? "–" : "✗"}
         </span>
@@ -82,16 +82,16 @@ const LEVEL_ICON: Record<VerifyLevel, string> = {
  *  infrastructure error, never a verdict. The same code means different things
  *  per phase — exit 0 on the red run is a failure of the check, not a pass. */
 const APPLY_DECODE: Record<number, string> = {
-  0: "applied cleanly", 10: "boot probe failed", 20: "test failed", 30: "patch conflict — needs rebase",
+  0: "applied cleanly", 10: "boot probe failed", 20: "test failed", 30: "patch conflict: needs rebase",
 };
 const RED_DECODE: Record<number, string> = {
-  0: "did NOT fail — bug not reproduced", 10: "boot probe failed", 20: "failed, as required here", 30: "patch conflict",
+  0: "did NOT fail: bug not reproduced", 10: "boot probe failed", 20: "failed, as required here", 30: "patch conflict",
 };
 const GREEN_DECODE: Record<number, string> = {
   0: "passed, as required here", 10: "boot probe failed", 20: "STILL failing with the fix", 30: "patch conflict",
 };
 
-const EXIT_TRUST = "Exit codes the trusted host observed from each phase container. Untrusted code cannot forge its own PID-1 exit, so these are the phase's facts; a red is accepted only on exactly 20.";
+const EXIT_TRUST = "Exit codes from each phase's container, read by the host and not reported by the PR's own code. The test counts as failing only on exit code 20.";
 
 /** A host-observed exit code on its step's line. The decode shows inline only
  *  when the code is not the one the phase requires. */
@@ -99,7 +99,7 @@ function ExitChip({ label, code, expected, decode }: {
   label?: string; code: number | null | undefined; expected: number; decode: Record<number, string>;
 }) {
   if (code == null) return null;
-  const decoded = decode[code] ?? "infrastructure error — never a signal";
+  const decoded = decode[code] ?? "infrastructure error, never a signal";
   const ok = code === expected;
   return (
     <span className={`verify-exit ${ok ? "ok" : "bad"}`} title={`${EXIT_TRUST} ${code} = ${decoded}.`}>
@@ -226,7 +226,7 @@ function stepExtras(v: VerifyDetail, steps: VerifyStep[]): { byKey: Map<string, 
     const m = matchSummary(s.repro_reason_match);
     put(["repro"], {
       chips: repro.ran ? [<ExitChip key="repro" code={repro.exit_code} expected={20} decode={RED_DECODE} />] : [],
-      tags: [<span key="corr" className="chip chip-muted sm" title="The agent's own reproduction, run against the pinned default branch. Corroborating evidence only — it never changes the outcome.">corroborating, not a gate</span>],
+      tags: [<span key="corr" className="chip chip-muted sm" title="The agent's own reproduction, run against the pinned default branch. Corroborating evidence only. It never changes the outcome.">corroborating, not a gate</span>],
       details: [
         repro.ran && <Field key="match" label="Did it fail the way the bug predicts?">{m.icon} {m.text}</Field>,
         blind?.expected_repro_signature && <Field key="sig" label="Predicted repro signature"><span className="verify-reasoning">{blind.expected_repro_signature}</span></Field>,
@@ -243,8 +243,8 @@ function stepExtras(v: VerifyDetail, steps: VerifyStep[]): { byKey: Map<string, 
     const verified = v.outcome === "agent-verified";
     put(["author", "blind"], {
       tags: [
-        <span key="corr" className="chip chip-muted sm" title="The PR ships no test, so the harness authored one. The agent wrote file contents only; the driver validated the paths (new test files only), built the patch, and derived the command itself. Corroborating evidence — it never counts toward the auto-merge bar.">corroborating, not a gate</span>,
-        <span key="pre" className="chip chip-blue sm" title="The authored files and the predicted failure were committed to the store before any container ran — they cannot have been rationalized backward from a result.">committed before any run</span>,
+        <span key="corr" className="chip chip-muted sm" title="The PR ships no test, so the harness authored one. The agent wrote new test files only. This is supporting evidence and does not count toward the auto-merge bar.">corroborating, not a gate</span>,
+        <span key="pre" className="chip chip-blue sm" title="The test files and the predicted failure were recorded before the test ran.">committed before any run</span>,
       ],
       details: [
         authored.test_cmd && <Field key="cmd" label={<>Derived command <span className="muted small">(driver-derived from the authored paths)</span></>}><code className="verify-cmd">{authored.test_cmd}</code></Field>,
@@ -341,7 +341,7 @@ function Story({ v }: { v: VerifyDetail }) {
  *  output; the driver treats them as advisory evidence, never a verdict. */
 function UntrustedTag() {
   return (
-    <span className="chip chip-yellow sm" title="This is the PR's own captured test output (capped at 8 KiB) — untrusted, attacker-influenced text. It is advisory evidence for the judge; no verdict derives from it.">
+    <span className="chip chip-yellow sm" title="This is the PR's own captured test output (capped at 8 KiB). The PR's author controls this text, so it is advisory and no verdict is based on it.">
       ⚠ untrusted test output
     </span>
   );
@@ -354,9 +354,9 @@ function Tail({ text }: { text: string | null | undefined }) {
 
 function matchSummary(m: VerifyReasonMatch | undefined): { icon: string; text: string; tone: "green" | "red" | "muted" } {
   if (!m) return { icon: "–", text: "not judged", tone: "muted" };
-  if (m.applicable === false) return { icon: "–", text: "n/a — no repro ran", tone: "muted" };
+  if (m.applicable === false) return { icon: "–", text: "n/a, no repro ran", tone: "muted" };
   if (m.matches) return { icon: "✓", text: `yes, it matches the prediction · ${m.confidence ?? "?"} confidence`, tone: "green" };
-  return { icon: "✗", text: `NO — it does not match the prediction · ${m.confidence ?? "?"} confidence`, tone: "red" };
+  return { icon: "✗", text: `NO, it does not match the prediction · ${m.confidence ?? "?"} confidence`, tone: "red" };
 }
 
 /** The queue/run state strip: where an in-flight or failed verification
@@ -374,7 +374,7 @@ function RequestStrip({ req, runner }: { req: VerifyRequest; runner: VerifyRunne
         <div>
           <div className="vb-headline">
             Queued for sandbox verification
-            {offline && <span className="chip chip-yellow sm" style={{ marginLeft: 8 }} title="No verification worker has beat recently, so the queue is not draining. Start the app backend with TRIAGE_VERIFY_WORKER=1 on the sandbox machine.">⚠ runner offline</span>}
+            {offline && <span className="chip chip-yellow sm" style={{ marginLeft: 8 }} title="No verification worker is running, so queued PRs will wait. Start the app backend with TRIAGE_VERIFY_WORKER=1 on the sandbox machine.">⚠ runner offline</span>}
           </div>
           <div className="vb-detail">
             Waiting for the runner{source}
@@ -391,7 +391,7 @@ function RequestStrip({ req, runner }: { req: VerifyRequest; runner: VerifyRunne
         <div>
           <div className="vb-headline">
             Waiting for a sandbox base
-            {offline && <span className="chip chip-yellow sm" style={{ marginLeft: 8 }} title="No verification worker has beat recently, so the queue is not draining. Start the app backend with TRIAGE_VERIFY_WORKER=1 on the sandbox machine.">⚠ runner offline</span>}
+            {offline && <span className="chip chip-yellow sm" style={{ marginLeft: 8 }} title="No verification worker is running, so queued PRs will wait. Start the app backend with TRIAGE_VERIFY_WORKER=1 on the sandbox machine.">⚠ runner offline</span>}
           </div>
           <div className="vb-detail">
             {req.error ?? "The runner has no usable pinned base yet"}. The worker
@@ -534,7 +534,7 @@ function VerifyRecord({ v, repo }: { v: VerifyDetail; repo: string | null }) {
             <FaultBadge fault={v.fault} />
             <span className="chip chip-muted sm" style={{ marginLeft: 8 }}
               title={v.outcome ? `state: ${v.state} · raw outcome: ${v.outcome}` : v.state}>{v.state}</span>
-            {v.stale_reason && <span className="chip chip-yellow sm" style={{ marginLeft: 6 }} title={`This record is ${v.stale_reason} — the merge gate treats it as not run.`}>⟳ stale</span>}
+            {v.stale_reason && <span className="chip chip-yellow sm" style={{ marginLeft: 6 }} title={`This record is ${v.stale_reason}, so the merge gate treats it as not run.`}>⟳ stale</span>}
             <LaneChips lanes={v.signals?.lanes} />
             <E2eChip e2e={v.signals?.e2e} />
           </div>

@@ -9,11 +9,11 @@ export type BulkAction = "CLOSE" | "CLOSE_DUP" | "CLOSE_FIXED" | "CLOSE_STALE" |
   | "QUEUE_VERIFY" | "RUN_SECURITY" | "RUN_DESIGN" | "POST_DESIGN_FINDINGS" | "MERGE";
 
 const ACTS: { v: BulkAction; label: string }[] = [
-  { v: "CLOSE_DUP", label: "close — dup of" },
-  { v: "CLOSE_FIXED", label: "close — already-fixed" },
-  { v: "CLOSE_STALE", label: "close — stale" },
-  { v: "CLOSE_WONTFIX", label: "close — won't fix" },
-  { v: "CLOSE_OVERSIZED", label: "close — too big (break up)" },
+  { v: "CLOSE_DUP", label: "close as dup of" },
+  { v: "CLOSE_FIXED", label: "close as already fixed" },
+  { v: "CLOSE_STALE", label: "close as stale" },
+  { v: "CLOSE_WONTFIX", label: "close as won't fix" },
+  { v: "CLOSE_OVERSIZED", label: "close as too big (break up)" },
   { v: "CLOSE", label: "triage close" },
   { v: "REQUEST_CHANGES", label: "request changes" },
   { v: "COMMENT", label: "comment" },
@@ -85,18 +85,18 @@ export function BulkActionBar({ selected, onApply }:
       )}
       {postsComment && perPr && <span className="muted small">each PR keeps its own suggested comment</span>}
       {action === "REVIEW_RETRIGGER" && (
-        <span className="muted small">posts the review trigger on each PR — no new commit needed</span>
+        <span className="muted small">posts the review trigger on each PR, no new commit needed</span>
       )}
       {action === "QUEUE_VERIFY" && (
-        <span className="muted small">queues each PR for the sandbox verifier — a local queue, nothing posted upstream</span>
+        <span className="muted small">queues each PR for the sandbox verifier; nothing is posted upstream</span>
       )}
       {action === "RUN_SECURITY" && (
-        <span className="muted small">starts a background security review for each PR — two run at a time</span>
+        <span className="muted small">starts a background security review for each PR, two at a time</span>
       )}
       {action === "RUN_DESIGN" && (
-        <span className="muted small">starts a background design review for each PR — one runs at a time</span>
+        <span className="muted small">starts a background design review for each PR, one at a time</span>
       )}
-      {isMerge && <span className="muted small">merge posts no comment — each PR is gated individually</span>}
+      {isMerge && <span className="muted small">merge posts no comment; each PR is gated individually</span>}
       <button className="btn-primary sm"
         onClick={() => onApply({ action, comment, canonical: canonical ? Number(canonical) : undefined, perPr, reviewer })}>
         Apply →

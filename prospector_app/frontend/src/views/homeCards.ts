@@ -64,20 +64,20 @@ export interface HomeBreakdown {
 // reason's counterpart: the missing condition that would have kept the PR in
 // the automation's hands.
 export const HANDED_UNBLOCK: Record<string, string> = {
-  "author-conflicts": "A head that rebases or merges cleanly — conflicts are the author's (or a hunted resolve under TRIAGE_FIX_HUNT_RESOLVE).",
-  "author-ci": "CI green at the author's head — the bot only repairs CI it broke itself.",
-  "author-declined": "Nothing — the agent judged the change unsafe to write and said why.",
+  "author-conflicts": "A head that rebases or merges cleanly, or “Resolve merge conflicts on its own” turned on in Setup.",
+  "author-ci": "CI green at the author's head. The bot only repairs CI it broke itself.",
+  "author-declined": "Nothing: the agent judged the change unsafe to write and said why.",
   "author-verify": "A verification run that confirms the fix red→green.",
   "author-rejected": "A patch the refuting reviewer calls safe.",
   "author-design": "An author push that addresses the design findings posted on the PR.",
   "author-other": "An author push that clears the recorded refusal.",
   "stacked": "Its base PR merging, so GitHub retargets it onto the default branch.",
-  "needs-human": "Nothing — a needs-human pick is a decision reserved for a person.",
-  "security-red": "Nothing — a RED security verdict always stops the automation.",
-  "security-yellow": "TRIAGE_FIX_HUNT_SECURITY=1, which lets the hunter fix YELLOW findings as objections.",
+  "needs-human": "Nothing: a needs-human pick is left to a person.",
+  "security-red": "Nothing: a RED security verdict always stops the automation.",
+  "security-yellow": "“Fix YELLOW security findings” turned on in Setup, so the automation can try a fix.",
   "asks": "A profile naming the gate fixable, or your typed guidance for the fix.",
-  "gated": "Paths outside CODEOWNERS gating and the profile's deny globs — the bot may not author there.",
-  "other": "Depends on the row's own reason — open it to see what stands in the way.",
+  "gated": "Paths outside CODEOWNERS gating and the profile's deny list. The bot may not write to those.",
+  "other": "Depends on the row's own reason. Open it to see what stands in the way.",
 };
 
 // How many sample PRs each card fetches into the table on its right side,
@@ -120,7 +120,7 @@ export const HOME_CARDS: HomeCard[] = [
   {
     key: "malicious",
     title: "⛔ Flagged malicious",
-    blurb: "The threat scan matched a supply-chain attack pattern or a blocked author. These can never merge — close each one on GitHub and check the author's other work.",
+    blurb: "The threat scan matched a supply-chain attack pattern or a blocked author. These can never merge. Close each one on GitHub and check the author's other work.",
     column: "act",
     spec: bucket("malicious"),
     alert: true,
@@ -129,7 +129,7 @@ export const HOME_CARDS: HomeCard[] = [
   {
     key: "ready",
     title: "Ready to merge",
-    blurb: "Every gate is clear — review at the bar, CI passing, security GREEN, verified. One click each.",
+    blurb: "Every check passed: review at the bar, CI passing, security GREEN, verified. One click each.",
     column: "act",
     spec: bucket("merge-ready"),
     sort: "updated",
@@ -138,8 +138,8 @@ export const HOME_CARDS: HomeCard[] = [
   },
   {
     key: "approve",
-    title: "Approve a parked change",
-    blurb: "A resolve, fix, or description the worker prepared and parked for your approval. Approve it and the worker pushes.",
+    title: "Approve a waiting change",
+    blurb: "A resolve, fix, or description the worker prepared and is holding for your approval. Approve it and the worker pushes.",
     column: "act",
     spec: bucket("approve-parked"),
   },
@@ -154,7 +154,7 @@ export const HOME_CARDS: HomeCard[] = [
   {
     key: "came-back",
     title: "Authors answered us",
-    blurb: "The author answered what we decided: reopened a PR we closed, opened this one linking the PR or issue we closed, replied or pushed after we posted design findings, or replied to a failing review score or CI. It's our move — read their side and move each to its next step.",
+    blurb: "The author answered what we decided: reopened a PR we closed, opened this one linking the PR or issue we closed, replied or pushed after we posted design findings, or replied to a failing review score or CI. Read their reply and decide what happens next.",
     column: "act",
     spec: { author_return: true },
     sort: "updated",
@@ -171,7 +171,7 @@ export const HOME_CARDS: HomeCard[] = [
   {
     key: "hunt",
     title: "Hunter's next picks",
-    blurb: "An idle worker queues these itself — a rebase, an update, a fix, a description — one attempt per head. Objection fixes wait behind the day's budget.",
+    blurb: "An idle worker queues these itself: a rebase, an update, a fix or a description, with one attempt per commit. Fixes for review findings also wait on the daily budget.",
     column: "auto",
     spec: bucket("hunt", "budgeted"),
   },
@@ -319,14 +319,14 @@ export const HOME_ISSUE_CARDS: HomeIssueCard[] = [
   {
     key: "issues-fix-review",
     title: "Fixes to review",
-    blurb: "The auto-fix factory proved a fix for each — read the change and the reviewer's verdict, then open the PR or send it back.",
+    blurb: "The auto-fix factory proved a fix for each. Read the change and the reviewer's verdict, then open the PR or send it back.",
     fix: "review",
     lead: true,
   },
   {
     key: "issues-fix-question",
     title: "Questions for you",
-    blurb: "The fixing agents read these reports differently — pick what should happen and the fix continues.",
+    blurb: "The fixing agents read these reports differently. Pick what should happen and the fix continues.",
     fix: "question",
   },
   {
@@ -338,14 +338,14 @@ export const HOME_ISSUE_CARDS: HomeIssueCard[] = [
   {
     key: "issues-close-fixed",
     title: "Issues to close as fixed",
-    blurb: "The triage pick is close-fixed — a merged PR already fixed each one. Review and close them as the bot.",
+    blurb: "The triage pick is close-fixed. A merged PR already fixed each one. Review and close them as the bot.",
     disposition: "close-fixed",
     lead: true,
   },
   {
     key: "issues-unanalyzed",
     title: "Unanalyzed issues",
-    blurb: "Open issues the issue pipeline has never analyzed — run analysis to give each a triage pick.",
+    blurb: "Open issues the issue pipeline has never analyzed. Run analysis to give each a triage pick.",
     disposition: "none",
     action: { kind: "issue-analyze", label: "Analyze", batch: ISSUE_ANALYZE_BATCH },
   },

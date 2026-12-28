@@ -241,7 +241,7 @@ def _suggest_inner(rec: Pr, disposition: str | None = None,
                                              tags=["duplicate", "agent-suggested"])}
 
     if d == "close-fixed":
-        return {"action": "CLOSE_FIXED", "label": "Close — already fixed", "tone": "muted",
+        return {"action": "CLOSE_FIXED", "label": "Close as already fixed", "tone": "muted",
                 "rationale": rec.rationale or
                     f"An equivalent fix already landed on {settings.default_branch()}.",
                 "accept": models.CloseAccept(action="CLOSE_FIXED", upstream_pr=rec.upstream_pr,
@@ -250,18 +250,18 @@ def _suggest_inner(rec: Pr, disposition: str | None = None,
                                              tags=["already-fixed", "agent-suggested"])}
 
     if d == "close-stale":
-        return {"action": "CLOSE_STALE", "label": "Close — stale", "tone": "muted",
+        return {"action": "CLOSE_STALE", "label": "Close as stale", "tone": "muted",
                 "rationale": rec.rationale or "Drifted/abandoned with no clear path.",
                 "accept": models.CloseAccept(action="CLOSE_STALE", tags=["stale", "agent-suggested"])}
 
     if d == "close-wontfix":
-        return {"action": "CLOSE_WONTFIX", "label": "Close — won't fix", "tone": "muted",
+        return {"action": "CLOSE_WONTFIX", "label": "Close as won't fix", "tone": "muted",
                 "rationale": rec.rationale or "The change itself is the wrong approach.",
                 "accept": models.CloseAccept(action="CLOSE_WONTFIX", scope_rule=rec.scope_rule,
                                              tags=["wontfix", "agent-suggested"])}
 
     if d == "close-oversized":
-        return {"action": "CLOSE_OVERSIZED", "label": "Close — too big (break up)", "tone": "muted",
+        return {"action": "CLOSE_OVERSIZED", "label": "Close as too big (break up)", "tone": "muted",
                 "rationale": rec.rationale or "Bundles too much for one PR — ask the author to split it into smaller PRs.",
                 "accept": models.CloseAccept(action="CLOSE_OVERSIZED", merge_prs=_cluster_merge_prs(rec),
                                              tags=["oversized", "agent-suggested"])}

@@ -13,7 +13,7 @@ export function StaleOverrideConfirm({ block, detail, onConfirm, onCancel, busy 
 }) {
   return (
     <div className="fresh-callout" role="alertdialog" aria-label="stale evidence confirmation">
-      <div><strong>⚠ Not posted — the PR moved since this was analyzed.</strong></div>
+      <div><strong>⚠ Not posted. The PR moved since this was analyzed.</strong></div>
       <div>
         Analyzed at <code>{block.was?.slice(0, 7) ?? "?"}</code>, now at{" "}
         <code>{block.now?.slice(0, 7) ?? "?"}</code>.
@@ -27,7 +27,7 @@ export function StaleOverrideConfirm({ block, detail, onConfirm, onCancel, busy 
       {detail && <div className="muted small">{detail}</div>}
       <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
         <button className="btn-secondary sm" onClick={onCancel} disabled={busy}>
-          Cancel — re-analyze first
+          Cancel (re-analyze first)
         </button>
         <button className="btn-stop sm" onClick={onConfirm} disabled={busy}>
           {busy ? "Posting…" : "Post anyway"}

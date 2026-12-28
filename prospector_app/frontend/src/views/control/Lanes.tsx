@@ -131,7 +131,7 @@ function Expanded({ lane, overview, fixQueue, onFixChanged, onChanged }: {
       {lane.queue.length > 0 && QUEUE_KIND[lane.lane] && <QueueList lane={lane} onChanged={onChanged} />}
       {lane.picks.length > 0 && (
         <div className="lane-section">
-          <div className="lane-section-title">The hunter's next picks</div>
+          <div className="lane-section-title">The automation's next picks</div>
           <ol className="lane-queue">
             {lane.picks.map((p) => (
               <li key={p.pr}><PRLink n={p.pr} />

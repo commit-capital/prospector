@@ -26,7 +26,7 @@ export function LineCommentBox({ pr, file, line, onClose }: { pr: number; file: 
         <textarea className="modal-text" rows={3} placeholder="Leave a line comment" value={body} onChange={(e) => setBody(e.target.value)} autoFocus />
         {result && <div className={`callout ${result.status === "error" ? "err" : ""}`}>{result.status === "dry-run" ? "🔎 " : result.status === "executed" ? "✅ " : "⚠ "}{result.detail}</div>}
         <div className="modal-foot">
-          <span className="muted small">{dryRun ? "Dry-run" : `LIVE — as ${botLogin}`}</span>
+          <span className="muted small">{dryRun ? "Dry-run" : `LIVE as ${botLogin}`}</span>
           <button className="btn-secondary sm" onClick={onClose}>Cancel</button>
           <button className={`btn-primary sm ${!dryRun ? "btn-live" : ""}`} disabled={busy || !body.trim()} onClick={submit}>
             {busy ? "…" : "Comment"}

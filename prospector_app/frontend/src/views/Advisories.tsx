@@ -50,7 +50,7 @@ function VerdictChip({ r }: { r: AdvisoryRow }) {
     return (
       <span className={`chip ${cls} sm`}
         title={cycleLead
-          ? "Circular duplicate pointers — the group resolves to this row as its lead"
+          ? "These advisories name each other as duplicates, so this one stands for the group"
           : hint}>
         duplicate {target ? `${cycleLead ? "↔" : "→"} ${target}` : ""}
       </span>
@@ -285,7 +285,7 @@ export default function Advisories() {
                         <a href={row.html_url} target="_blank" rel="noreferrer" className="gh-pr-link" title="Open on GitHub ↗" onClick={stopRowOpen}>{row.ghsa_id}</a>
                         {!sub && (row.dup_count ?? 0) > 0 && (
                           <button className="link-btn small row-expander"
-                            title="Advisories resolved as duplicates of this one — click to show them"
+                            title="Advisories resolved as duplicates of this one. Click to show them"
                             onClick={(e) => { e.stopPropagation(); toggleExpand(row.id); }}>
                             {expanded.has(row.id) ? "▾" : "▸"} +{row.dup_count}
                           </button>

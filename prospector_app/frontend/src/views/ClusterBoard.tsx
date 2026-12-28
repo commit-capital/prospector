@@ -43,10 +43,10 @@ function securityRank(c: ClusterSummary): number {
 // state that left it without a merge candidate.
 const NO_MERGE_REASON: Record<ClusterState, string> = {
   "awaiting-authors": "its PRs need author changes before any can be merged",
-  "needs-first-party-work": "no contributed PR is cleanly mergeable — a first-party PR must be written",
+  "needs-first-party-work": "no contributed PR is cleanly mergeable, so we need to write our own",
   "blocked-on-decision": "it's blocked on a product / architecture decision",
   "needs-analysis": "it hasn't been analyzed yet (run ANALYZE)",
-  "ready": "its plan routes no PR to merge — they're being closed and/or sent back to authors",
+  "ready": "its plan routes no PR to merge: they're being closed and/or sent back to authors",
   "security-pending": "its merge candidate isn't reviewed yet",
   "done": "all of its PRs are already resolved",
 };
@@ -64,7 +64,7 @@ function noMergeTip(c: ClusterSummary): string {
   const actions = Object.entries(c.dispositions ?? {})
     .map(([k, v]) => DISPO_ACTION[k]?.(v) ?? `${k} ×${v}`);
   const lines = [
-    "Security audit not run — it runs only on PRs routed to merge, and this cluster has none yet.",
+    "Security audit not run. It runs only on PRs routed to merge, and this cluster has none yet.",
     `Why: ${reason}.`,
   ];
   if (actions.length) lines.push("Cluster needs these actions first:\n" + actions.map((a) => `• ${a}`).join("\n"));
@@ -184,7 +184,7 @@ export default function ClusterBoard() {
       <div className="board">
         <div className="callout">
           No clusters yet. The store has PR records (see <Link to="/prs">PR Queue</Link>) but the
-          CLUSTER phase hasn't run — kick it off from <Link to="/pipeline/control">Control</Link> once available.
+          CLUSTER phase hasn't run. Start it from <Link to="/pipeline/control">Control</Link> once available.
         </div>
       </div>
     );
@@ -208,11 +208,11 @@ export default function ClusterBoard() {
       <table className="grid sortable">
         <thead>
           <tr>
-            <th className={`sortable-th ${sort === "id" ? "sorted" : ""}`} title="Cluster ID — click to sort" onClick={() => clickSort("id")}>#{caret("id")}</th>
+            <th className={`sortable-th ${sort === "id" ? "sorted" : ""}`} title="Cluster ID. Click to sort" onClick={() => clickSort("id")}>#{caret("id")}</th>
             <th className={`sortable-th ${sort === "root" ? "sorted" : ""}`} title="The root problem this cluster's PRs all address. Click the row to open it; click the header to sort A→Z." onClick={() => clickSort("root")}>Root problem{caret("root")}</th>
-            <th className={`sortable-th ${sort === "prs" ? "sorted" : ""}`} title="Open PRs in this cluster (incl. drafts) — click to sort" onClick={() => clickSort("prs")}>PRs{caret("prs")}</th>
+            <th className={`sortable-th ${sort === "prs" ? "sorted" : ""}`} title="Open PRs in this cluster (incl. drafts). Click to sort" onClick={() => clickSort("prs")}>PRs{caret("prs")}</th>
             <th className={`sortable-th ${sort === "plan" ? "sorted" : ""}`} title="What the analysis recommends for each PR: merge, request changes, close, or needs a human. Click to sort: clusters routing the most PRs to merge first." onClick={() => clickSort("plan")}>Plan{caret("plan")}</th>
-            <th className={`sortable-th ${sort === "pain" ? "sorted" : ""}`} title="Community Pain Score — aggregates linked-issue pain, PR comments, and PR reactions from real users. Higher = more community pressure. Click to sort: most painful first." onClick={() => clickSort("pain")}>Pain{caret("pain")}</th>
+            <th className={`sortable-th ${sort === "pain" ? "sorted" : ""}`} title="Community Pain Score: aggregates linked-issue pain, PR comments, and PR reactions from real users. Higher = more community pressure. Click to sort: most painful first." onClick={() => clickSort("pain")}>Pain{caret("pain")}</th>
             <th className={`sortable-th ${sort === "security" ? "sorted" : ""}`} title="Security verdicts on the PRs routed to merge: 🟢 GREEN / 🟡 YELLOW / 🔴 RED / ❔ not yet reviewed. '—' = no PR routed to merge (nothing to gate). Click to sort: all-GREEN merge clusters first." onClick={() => clickSort("security")}>Security{caret("security")}</th>
             <th className={`sortable-th ${sort === "state" ? "sorted" : ""}`} title="Where the cluster stands now. Click to sort: ready first." onClick={() => clickSort("state")}>State{caret("state")}</th>
           </tr>

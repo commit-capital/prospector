@@ -52,7 +52,7 @@ export default function PRDiffer() {
 
       {prs.length === 0 ? (
         <div className="differ-empty">
-          <p>Add PRs to compare their diffs side by side — type a number or search above,
+          <p>Add PRs to compare their diffs side by side. Type a number or search above,
             or use a cluster's <b>compare</b> action to open its PRs here.</p>
         </div>
       ) : (

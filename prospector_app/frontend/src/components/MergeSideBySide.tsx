@@ -14,7 +14,7 @@ function Merged({ part }: { part: MergedPart }) {
   if (part.kind === "line") return <Line line={part.line} tint="add" />;
   return (
     <div className="m3-conflict">
-      <div className="m3-conflict-head">⚠ Unresolved — main and this PR both changed these lines</div>
+      <div className="m3-conflict-head">⚠ Unresolved: main and this PR both changed these lines</div>
       {part.base.length > 0 && (
         <>
           <div className="m3-conflict-sub">Before either change:</div>
@@ -32,7 +32,7 @@ function Merged({ part }: { part: MergedPart }) {
  *  and the merged lines, that main lacks. */
 export function MergeSideBySide({ diffText }: { diffText: string }) {
   const files = mergeColumns(diffText);
-  if (files.length === 0) return <div className="muted pad">No conflicted files to lay out side by side — use “Merge diff”.</div>;
+  if (files.length === 0) return <div className="muted pad">No conflicted files to lay out side by side. Use “Merge diff”.</div>;
   return (
     <div className="m3">
       <div className="m3-head" title="The current base the rebase replays onto (with any PR commits already replayed)">Main</div>
