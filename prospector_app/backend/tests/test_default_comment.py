@@ -36,6 +36,13 @@ def test_close_dup_states_reason_only_when_given():
     assert "broader test coverage" in withreason.lower()
 
 
+def test_close_dup_never_says_the_canonical_merged():
+    """A duplicate's canonical may still be open, or close unmerged."""
+    for canon in (1, 2, 3):
+        out = decisions.default_comment(models.CloseAction(action="CLOSE_DUP", canonical=canon))
+        assert "landed" not in out.lower() and "merged" not in out.lower()
+
+
 def test_close_dup_varies_across_canonicals():
     """#184: a queue of dupe-closes shouldn't read as the identical boilerplate
     line every time — the wording varies deterministically by canonical."""

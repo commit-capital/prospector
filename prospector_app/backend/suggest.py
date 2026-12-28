@@ -61,23 +61,22 @@ def _secret_leak_location(rec: Pr) -> str | None:
 
 
 def _secret_leak_comment(location: str) -> str:
-    """The auto-bounce body for a committed credential — names the exact secret
+    """The request-changes body for a committed credential: names the exact secret
     (never its value) and asks the author to rotate + scrub + force-push. Editable
     per-PR in the Disposition panel before it's posted."""
     return (
-        "👋 Thanks for the contribution — but this PR commits what looks like a "
-        "**live credential**, so we're requesting changes automatically, before "
-        "any code review.\n\n"
-        f"Detected in the diff:\n- {location}\n\n"
-        "Since this PR is public, treat that value as **already compromised**:\n"
-        "1. **Rotate it at its provider now** — deleting it from the code doesn't "
-        "un-leak it; it's already in this PR's history.\n"
-        "2. Move it out of the committed files into an environment variable / "
+        "Thanks for the contribution. This PR commits what looks like a live credential, "
+        "so we're requesting changes automatically, before any code review.\n\n"
+        f"Found in the diff:\n- {location}\n\n"
+        "This PR is public, so treat the credential as compromised:\n"
+        "1. Rotate it at its provider now. Deleting it from the code isn't enough, "
+        "because it stays in this PR's history.\n"
+        "2. Move it out of the committed files into an environment variable or "
         "secret manager.\n"
-        "3. **Force-push** the cleaned branch so it's gone from the PR's history.\n\n"
-        "This is an automated secret-detection bounce — we haven't reviewed the "
-        "change on its merits yet. Once you push the fix, it'll go into normal review.\n\n"
-        "*Flagged in error? Reply here and a maintainer will take a look.*"
+        "3. Force-push the cleaned branch so its history no longer contains it.\n\n"
+        "We haven't reviewed the change itself yet. Once you push the fix, it goes into "
+        "normal review.\n\n"
+        "If this was flagged in error, reply here and a maintainer will take a look."
     )
 
 

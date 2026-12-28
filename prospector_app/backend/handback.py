@@ -178,8 +178,8 @@ def comment_body(kind: str, author: str | None, paths: list[str], head: str) -> 
            else f"Could you update onto `{base}` and fix the build?" if kind == "build"
            else "Could you look at the review feedback and push an update?")
     return (f"Hi {who}— this PR has {problem}\n\n"
-            f"Our automation tried to fix this but couldn't produce a change it trusts, "
-            f"so it needs you. {ask} Once you push, it's picked up again automatically.\n\n"
+            f"Our automation couldn't fix this. {ask} "
+            f"Once you push, it's picked up again automatically.\n\n"
             f"{marker(head)}")
 
 
@@ -214,9 +214,8 @@ def close_body(kind: str, author: str | None, paths: list[str]) -> str:
     who = f"@{author}" if author else "there"
     return (f"Hi {who}, thanks for this PR. It has {_problem(kind, base, paths)}\n\n"
             f"Our automation couldn't fix that on its own, and there hasn't been activity "
-            f"from you here in over {STALE_DAYS} days, so we're closing it rather than "
-            f"leaving it open with no path forward. If you're still interested, bring the "
-            f"branch up to date with `{base}` and comment here or open a new PR — we'd be "
+            f"from you here in over {STALE_DAYS} days, so we're closing it. "
+            f"If you're still interested, bring the branch up to date with `{base}` and comment here or open a new PR — we'd be "
             f"glad to take another look.")
 
 
