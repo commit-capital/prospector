@@ -279,7 +279,7 @@ dependencies. `tier` is a property of the batch's base image, chosen by
   image, installed **offline** from a prefetched pnpm store. `prepare-base` runs
   `pnpm fetch` into a store dir from inside the sandbox image. That image also
   installs from the store, so the platform and pnpm match.
-  `Dockerfile.base` COPYs it and runs `pnpm install --offline
+  `Dockerfile.base` COPYs the store and runs `pnpm install --offline
   --frozen-lockfile` under `--network none`, which makes egress during
   install structurally impossible. Because install is offline and frozen,
   nothing can fetch a package outside that store, so a PR cannot
