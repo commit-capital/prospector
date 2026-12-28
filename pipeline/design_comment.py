@@ -102,8 +102,7 @@ def body(found: list[dict], optional: list[dict], head_sha: str) -> str:
     count = f"{len(found)} design finding" + ("s" if len(found) != 1 else "")
     parts = [f"**Design review: {count} to address before this PR can merge**", "",
              f"An automated design review of `{head_sha[:7]}` found the problems below, each "
-             "confirmed by a second reviewer. This PR is waiting on them: once a push "
-             "addresses them, the next review of the new head clears the hold.", ""]
+             "confirmed by a second reviewer. Push a fix and it will be reviewed again.", ""]
     for i, f in enumerate(found, 1):
         parts += _item(i, f)
     if optional:

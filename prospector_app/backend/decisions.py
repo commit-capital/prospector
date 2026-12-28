@@ -15,11 +15,11 @@ from prospector_app.backend import models
 # A few equivalent, honest phrasings for a duplicate close, so a queue of
 # dupe-closes doesn't read as the same boilerplate line every time (#184). Keyed
 # deterministically on the canonical PR number, so the panel preview matches what
-# the executor posts. None of these assert *why* the canonical is preferred —
-# that claim is only made when a genuine `dup_reason` is supplied.
+# the executor posts. None of these assert that the canonical merged (it may still
+# be open) or *why* it is preferred, which only a supplied `dup_reason` states.
 _DUP_OPENERS = (
     "Thanks for the contribution! This change is already covered by #{c}{reason}.",
-    "Thanks for digging into this! The same change already landed in #{c}{reason}.",
+    "Thanks for digging into this! The same change is in #{c}{reason}.",
     "Appreciate the PR! This is already handled by #{c}{reason}.",
 )
 _DUP_CLOSERS = (
@@ -64,8 +64,7 @@ def default_comment(a: models.CloseAction) -> str:
         return "Thanks for the contribution! Closing this PR during triage."
     if act == "CLOSE_STALE":
         return ("Thanks for the contribution! This PR has been inactive for a while and has drifted from the "
-                "current codebase. Closing during triage to keep the queue manageable — please reopen or resubmit "
-                "if it's still relevant.")
+                "current codebase. Closing during triage. Please reopen or resubmit if it's still relevant.")
     rule = next((r for r in profile.active().product_scope.rules if r.id == a.scope_rule), None)
     if act == "CLOSE_WONTFIX" and rule is not None:
         return ("Thanks for the contribution! The maintainers keep the core project focused, and "
@@ -91,7 +90,7 @@ def default_comment(a: models.CloseAction) -> str:
         return ("Thanks for the contribution! This PR bundles a lot of distinct changes into one, which makes "
                 "it hard to review and slow to land. Please break it into smaller, self-contained PRs — each "
                 "focused on a single change is far more likely to get merged quickly." + keep +
-                " Closing for now; we'd genuinely welcome the split-up PRs.")
+                " Closing for now. Smaller PRs are welcome.")
     return ""
 
 
