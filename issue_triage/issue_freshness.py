@@ -34,9 +34,9 @@ UPDATED_BOUND = ("summary", "repro", "cluster", "analysis", "fix_scan", "fix_tri
 # Per-section producer-logic version; bump to mark every existing instance stale.
 SECTION_SCHEMA_VERSION: dict[str, int] = {}
 
-# Bump when find-fixed learns a verdict it could not give before, so `not-fixed`
-# scans under older criteria are judged again.
-FIX_SCAN_CRITERIA = 2
+# Bump when find-fixed can give a verdict or read evidence it could not before, so
+# `not-fixed` scans under older criteria are judged again.
+FIX_SCAN_CRITERIA = 3
 
 
 def is_current(issue: Issue, section: str, max_age_days: int | None = None,

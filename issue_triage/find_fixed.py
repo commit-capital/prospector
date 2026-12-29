@@ -58,6 +58,7 @@ def run_batch_agent(entries: list[dict]) -> list[dict]:
     def prompt(bundle_path: str) -> str:
         return (issue_fixed_driver.FIND_FIXED_PROMPT.replace("__BUNDLE_PATH__", bundle_path)
                 .replace("__REPO__", settings.repo())
+                .replace("__GH_READ__", headless_agent.GH_READ)
                 + issue_fixed_driver.FIND_FIXED_FENCED_TAIL)
 
     text = headless_agent.run_on_bundle(entries, prompt, prefix="find-fixed-",
