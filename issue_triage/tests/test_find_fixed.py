@@ -1,6 +1,7 @@
 """Headless find-fixed runner: batching, verdict filtering, store commits — the
 agent stubbed, no claude subprocess, no GitHub."""
 import json
+import re
 from datetime import datetime, timezone
 
 from issue_triage import find_fixed, issue_fixed_driver, issue_store
@@ -47,7 +48,7 @@ def test_batch_runs_agent_with_gh_enabled(tmp_path, monkeypatch):
     seen = {}
 
     def fake_run(prompt, **kw):
-        seen.update(kw)
+        seen.update(kw, prompt=prompt)
         return _fenced([{"issue": 1, "status": "not-fixed", "rationale": "r"}])
 
     monkeypatch.setattr(find_fixed.headless_agent, "run_agent", fake_run)
@@ -55,6 +56,7 @@ def test_batch_runs_agent_with_gh_enabled(tmp_path, monkeypatch):
     assert seen["allow_gh"] is True
     assert seen["read_root"] == [seen["cwd"]] and "find-fixed-" in seen["cwd"]
     assert list(seen["env_allow"]) == []
+    assert re.findall(r"__[A-Z_]+__", seen["prompt"]) == []
 
 
 def test_batch_drops_fixed_verdict_without_causal_evidence(tmp_path, monkeypatch):
