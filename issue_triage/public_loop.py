@@ -583,11 +583,10 @@ def sync_issue(store: IssueStore, issue: Issue, *, mode: str, host: str,
     return True
 
 
-def sync(store: IssueStore, *, mode: str | None = None,
+def sync(store: IssueStore, issues: dict[int, Issue], *, mode: str | None = None,
          now: datetime | None = None) -> int:
-    """Bring GitHub in line with every in-scope issue's attempt, as
-    `settings.issue_fix_public` allows. Returns how many issues it acted on."""
-
+    """Bring GitHub in line with the attempt of each in-scope issue of `issues`,
+    as `settings.issue_fix_public` allows. Returns how many it acted on."""
     mode = mode or settings.issue_fix_public()
     if mode == "off":
         return 0
@@ -596,7 +595,7 @@ def sync(store: IssueStore, *, mode: str | None = None,
         return 0
     host = settings.worker_id()
     acted = 0
-    for issue in store.fix_issues().values():
+    for issue in issues.values():
         if not (issue.fix_run or issue.fix_request or issue.fix_public):
             continue
         if (not in_scope(issue) and not any((issue.fix_public.get("labels") or {}).values())
@@ -812,11 +811,11 @@ def record_view(store: IssueStore, n: int, mode: str, **fields: object) -> None:
     _update(store, n, change)
 
 
-def answer_replies(store: IssueStore, *, mode: str | None = None,
-                   now: datetime | None = None,
+def answer_replies(store: IssueStore, issues: dict[int, Issue], *,
+                   mode: str | None = None, now: datetime | None = None,
                    may_route: Callable[[], bool] = lambda: True) -> int:
-    """Read back every in-scope issue's replies and report edits, as
-    `settings.issue_fix_public` allows. Returns how many issues it acted on. An
+    """Read back the replies and report edits of each in-scope issue of `issues`,
+    as `settings.issue_fix_public` allows. Returns how many it acted on. An
     agent outage propagates. While `may_route` says no — the AI capacity is
     paused — replies that need the routing agent wait unread."""
     mode = mode or settings.issue_fix_public()
@@ -824,7 +823,7 @@ def answer_replies(store: IssueStore, *, mode: str | None = None,
         return 0
     now = now or datetime.now(timezone.utc)
     acted = 0
-    for issue in store.fix_issues().values():
+    for issue in issues.values():
         if not issue.fix_run or not in_scope(issue):
             continue
         try:

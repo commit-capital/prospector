@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,9 @@ STORE_ROOT: Path | None = None
 CHECK_DEBOUNCE = 10.0
 # How often a freshen that changed the snapshot rewrites the disk copy.
 CACHE_EVERY = 600.0
+# How far below the watermark a freshen reads again. `saved_at` is the writer's
+# clock before its write commits, so a row can land under a newer one's stamp.
+OVERLAP = timedelta(seconds=60)
 CACHE_NAME = "issues"
 LEDGER_CACHE_NAME = "issue-runs"
 
@@ -87,6 +91,11 @@ def _store_key(st: IssueStore) -> str:
     return st.engine.url.render_as_string(hide_password=True)
 
 
+def _overlapped(watermark: str | None) -> str | None:
+    at = storekit.parse_ts(watermark)
+    return (at - OVERLAP).isoformat(timespec="microseconds") if at else watermark
+
+
 def _freshen(full: bool = False) -> None:
     st = store()
     if full:
@@ -103,7 +112,10 @@ def _freshen(full: bool = False) -> None:
             _freshen(False)
             return
     issue_delta, issue_hi = st.issues_since(
-        None if full else _state.issue_watermark, light=True)
+        None if full else _overlapped(_state.issue_watermark), light=True)
+    if not full:
+        issue_delta = {n: i for n, i in issue_delta.items()
+                       if n not in _state.issues or _state.issues[n].raw != i.raw}
     cluster_delta, cluster_hi = st.issue_clusters_since(None if full else _state.cluster_watermark)
     _state.issues = dict(issue_delta) if full else {**_state.issues, **issue_delta}
     _state.clusters = dict(cluster_delta) if full else {**_state.clusters, **cluster_delta}
@@ -161,6 +173,12 @@ _runs_snapshot = LazySnapshot(_freshen_runs, debounce=CHECK_DEBOUNCE)
 
 def issues() -> dict[int, Issue]:
     _snapshot.ensure()
+    return _state.issues
+
+
+def current() -> dict[int, Issue]:
+    """`issues()` freshened first; a freshen that fails raises."""
+    _snapshot.refresh()
     return _state.issues
 
 

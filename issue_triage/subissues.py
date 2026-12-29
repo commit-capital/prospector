@@ -118,11 +118,11 @@ def file_for(store: IssueStore, issue: Issue, *, mode: str) -> bool:
     return True
 
 
-def sweep(store: IssueStore) -> int:
-    """`file_for` on every issue whose fix merged with requests left. Returns
+def sweep(store: IssueStore, issues: dict[int, Issue]) -> int:
+    """`file_for` on each of `issues` whose fix merged with requests left. Returns
     how many it acted on."""
     if settings.issue_subissues() == "off":
         return 0
     return sum(file_for(store, issue, mode=mode)
-               for issue in store.fix_issues().values()
+               for issue in issues.values()
                if leftovers(issue, mode := mode_for(issue)))

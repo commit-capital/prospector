@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 
 import pytest
 
@@ -139,6 +140,46 @@ def test_the_issue_snapshot_restarts_from_its_disk_copy(tmp_path, monkeypatch):
         monkeypatch.setattr(issue_store.IssueStore, "issues_since",
                             _refuse_full(issue_store.IssueStore.issues_since))
         assert set(issue_data.issues()) == {2, 3}
+    finally:
+        issue_data.set_store_root(None)
+
+
+def test_current_issues_hold_a_write_made_since_the_last_check_or_raise(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROSPECTOR_CACHE_DIR", str(tmp_path / "cache"))
+    st = issue_store.IssueStore(tmp_path / "issues")
+    st.create_issue(1, {"title": "Bug 1", "state": "open", "updated_at": "2026-06-23T00:00:00Z"})
+    issue_data.set_store_root(tmp_path / "issues")
+    try:
+        assert issue_data.issues()[1].fix_run is None
+        st.edit_issue(1).record_fix_run({"ending": "fixed"})
+        assert issue_data.current()[1].fix_run["ending"] == "fixed"
+
+        def down(*_, **_kw):
+            raise ConnectionError("store down")
+        monkeypatch.setattr(issue_store.IssueStore, "issues_since", down)
+        with pytest.raises(ConnectionError):
+            issue_data.current()
+    finally:
+        issue_data.set_store_root(None)
+
+
+def test_an_issue_write_stamped_under_the_watermark_is_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROSPECTOR_CACHE_DIR", str(tmp_path / "cache"))
+    st = issue_store.IssueStore(tmp_path / "issues")
+    for n in (1, 2):
+        st.create_issue(n, {"title": f"Bug {n}", "state": "open",
+                            "updated_at": "2026-06-23T00:00:00Z"})
+    issue_data.set_store_root(tmp_path / "issues")
+    try:
+        issue_data.current()
+        late = storekit.parse_ts(issue_data.watermarks()[0]) - timedelta(seconds=5)
+        monkeypatch.setattr(storekit, "saved_at_now",
+                            lambda: late.isoformat(timespec="microseconds"))
+        st.edit_issue(1).record_fix_run({"ending": "fixed"})
+        assert issue_data.current()[1].fix_run["ending"] == "fixed"
+        generation = issue_data.generation()
+        issue_data.current()
+        assert issue_data.generation() == generation
     finally:
         issue_data.set_store_root(None)
 

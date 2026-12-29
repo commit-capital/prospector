@@ -163,17 +163,20 @@ def test_append_run_names_the_machine(tmp_path, monkeypatch):
     assert st.runs()[-1].raw["host"] == "studio"
 
 
-def test_fix_issues_reads_only_issues_with_a_fix_section(tmp_path):
+def test_fix_queue_holds_what_a_pick_reads_and_cannot_be_saved(tmp_path):
     st = issue_store.IssueStore(tmp_path)
+    request = {"action": "send-back", "status": "queued", "source": "operator", "priority": 2.0}
     st.save_issue({"issue": 1, "meta": dict(GOOD_META)})
-    st.save_issue({"issue": 2, "meta": dict(GOOD_META), "fix_run": {"ending": "fixed"},
-                   "links": {"candidates": [{"pr": 9}]}})
-    st.save_issue({"issue": 3, "meta": dict(GOOD_META),
-                   "fix_request": {"action": "solve", "status": "queued", "source": "hunter"}})
-    st.save_issue({"issue": 4, "meta": dict(GOOD_META), "fix_public": {"labels": {}}})
-    got = st.fix_issues()
-    assert sorted(got) == [2, 3, 4]
-    assert "candidates" not in (got[2].raw.get("links") or {})
+    st.save_issue({"issue": 2, "meta": dict(GOOD_META, author="ann"), "fix_request": request,
+                   "fix_run": {"ending": "fixed", "host": "studio", "patch": "p" * 100}})
+    st.save_issue({"issue": 3, "meta": dict(GOOD_META), "fix_request": {
+        "action": "solve", "status": "done", "source": "hunter"}})
+    got = st.fix_queue(["queued", "running"])
+    assert sorted(got) == [2]
+    assert (got[2].title, got[2].author) == (GOOD_META["title"], "ann")
+    assert got[2].fix_request == request and got[2].fix_run == {"host": "studio"}
+    with pytest.raises(issue_store.ValidationError):
+        st.save_issue(got[2].raw)
 
 
 def test_all_issues_reads_only_the_numbers_asked_for(tmp_path):

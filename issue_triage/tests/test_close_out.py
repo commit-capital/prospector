@@ -336,7 +336,7 @@ def _reply(login: str, association: str, at: str = "2026-10-28T10:30:00Z") -> di
 def test_the_authors_reply_disputes_the_close(store, monkeypatch):
     _closed(store)
     _replies(monkeypatch, [_reply("drive-by", "NONE")])
-    assert close_out.watch(store) == 1
+    assert close_out.watch(store, store.all_issues()) == 1
     issue = store.load_issue(1)
     disputed = issue.fix_public["closed"]["disputed"]
     assert disputed["by"] == "drive-by" and "CLI" in disputed["reply"]
@@ -349,8 +349,8 @@ def test_replies_are_read_once_per_update(store, monkeypatch):
     _closed(store)
     reads: list[str] = []
     monkeypatch.setattr(gh, "gh_list", lambda url, paginate=False: reads.append(url) or [])
-    assert close_out.watch(store) == 0
-    assert close_out.watch(store) == 0
+    assert close_out.watch(store, store.all_issues()) == 0
+    assert close_out.watch(store, store.all_issues()) == 0
     assert len(reads) == 1
     assert store.load_issue(1).disposition != "close-disputed"
 
@@ -359,14 +359,14 @@ def test_a_close_the_store_has_not_caught_up_with_is_not_a_reopen(store, monkeyp
     _closed(store)
     _touch(store, 1, state="open", updated="2026-10-28T11:30:00Z")
     monkeypatch.setattr(gh, "gh_json", lambda path: {"state": "closed"})
-    assert close_out.watch(store) == 0
+    assert close_out.watch(store, store.all_issues()) == 0
     assert "reopened" not in store.load_issue(1).fix_public["closed"]
 
 
 def test_a_maintainers_reply_is_noted_and_not_a_dispute(store, monkeypatch):
     _closed(store)
     _replies(monkeypatch, [_reply("lead", "OWNER")])
-    close_out.watch(store)
+    close_out.watch(store, store.all_issues())
     issue = store.load_issue(1)
     assert "disputed" not in issue.fix_public["closed"]
     assert issue.fix_thread[-1]["text"] == "A maintainer replied after Prospector closed this."
@@ -377,7 +377,7 @@ def test_a_reopened_issue_is_noted_and_left_alone(store, monkeypatch):
     _touch(store, 1, state="open", updated="2026-10-28T11:30:00Z")
     _replies(monkeypatch, [])
     monkeypatch.setattr(gh, "gh_json", lambda path: {"state": "open"})
-    assert close_out.watch(store) == 1
+    assert close_out.watch(store, store.all_issues()) == 1
     issue = store.load_issue(1)
     assert issue.fix_public["closed"]["reopened"]
     assert issue.disposition != "close-disputed"

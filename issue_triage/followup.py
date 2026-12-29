@@ -73,6 +73,7 @@ from pipeline import ci_signal, diffpaths, gates, gh, prove, review_fetch, revie
 from pipeline import reviewers, settings, storekit, verify_driver
 
 if TYPE_CHECKING:
+    from issue_triage.issue_model import Issue
     from issue_triage.issue_store import IssueStore
 
 MAX_REVISIONS = 6
@@ -531,10 +532,10 @@ def _route_feedback(store: IssueStore, n: int, pr: int, fresh: list[reply_router
     return None
 
 
-def poll(store: IssueStore, *, mode: str | None = None,
+def poll(store: IssueStore, issues: dict[int, Issue], *, mode: str | None = None,
          may_route: Callable[[], bool] = lambda: True) -> int:
-    """Take one follow-up step on every issue whose proposal is open. Returns
-    how many issues took a step other than waiting. `may_route` says whether
+    """Take one follow-up step on each of `issues` whose proposal is open. Returns
+    how many took a step other than waiting. `may_route` says whether
     the reply-routing agent may run now."""
     from issue_triage import fix_review, propose
     from prospector_app.backend import executor
@@ -543,7 +544,7 @@ def poll(store: IssueStore, *, mode: str | None = None,
     if mode == "off":
         return 0
     acted = 0
-    for n, issue in store.fix_issues().items():
+    for n, issue in issues.items():
         pr = ((issue.fix_run or {}).get("proposal") or {}).get("pr")
         fu = fix_review.followup_for(issue.fix_followup, pr)
         held = fu.get("approved")
@@ -628,7 +629,7 @@ def poll(store: IssueStore, *, mode: str | None = None,
             if step.kind == "describe":
                 fu["described_head"] = state.head_sha
             elif step.kind == "rerun":
-                fu.setdefault("reruns", {})[state.head_sha] = step.run_ids
+                fu["reruns"] = {**(fu.get("reruns") or {}), state.head_sha: step.run_ids}
             elif step.kind == "second-opinion":
                 fu["rivals_seen"] = sorted(seen | set(step.rivals))
             else:
@@ -642,7 +643,7 @@ def poll(store: IssueStore, *, mode: str | None = None,
         elif step.kind == "rerun":
             res = executor.rerun_issue_fix_checks(n, int(pr), step.run_ids,
                                                   dry_run=not bot_token.available())
-            fu.setdefault("reruns", {})[state.head_sha] = step.run_ids
+            fu["reruns"] = {**(fu.get("reruns") or {}), state.head_sha: step.run_ids}
             _note(store, n, f"Re-run: {res.get('detail')} ({step.reason}).")
         elif step.kind == "second-opinion":
             ok, why = fix_review.queue(store, n, "send-back", by="followup", source="followup",

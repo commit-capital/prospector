@@ -24,7 +24,7 @@ from collections.abc import Callable, Generator, Iterable
 
 from sqlalchemy import (
     ARRAY, Connection, Engine, Table, Text, cast, create_engine,
-    delete as sa_delete, func, inspect, or_, select, text, type_coerce,
+    delete as sa_delete, func, inspect, select, text, type_coerce,
     update as sa_update,
 )
 from sqlalchemy.dialects.postgresql import Insert as PGInsert, insert as pg_insert
@@ -634,19 +634,6 @@ def strip_json_paths(data_col: ColumnElement, dialect: str,
             expr = func.json_remove(expr, "$." + ".".join(p))
         return type_coerce(expr, data_col.type)
     return data_col
-
-
-def json_has_any_key(data_col: ColumnElement, dialect: str,
-                     keys: list[str]) -> ColumnElement[bool] | None:
-    """A SQL condition true for the rows whose JSON record holds any of the
-    top-level `keys`, so a caller after a few sectioned rows never ships the
-    table. On Postgres a key holding JSON null also matches. None on any other
-    dialect: the caller filters in Python too."""
-    if dialect == "postgresql":
-        return data_col.op("?|")(cast(keys, ARRAY(Text())))
-    if dialect == "sqlite":
-        return or_(*(func.json_extract(data_col, f"$.{k}").isnot(None) for k in keys))
-    return None
 
 
 class ValidationError(ValueError):

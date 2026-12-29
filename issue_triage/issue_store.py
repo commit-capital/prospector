@@ -38,6 +38,9 @@ TRIAGE_VERDICTS = ("go", "ask", "skip")
 FOLLOWUP_CLOSED_AS = ("merged", "closed")
 # The heavy paths a light read drops: candidate PRs and mockup pages.
 LIGHT_OMIT = [("links", "candidates"), ("feature_screen", "mockup")]
+# What listing, ordering and picking a queued fix request reads.
+QUEUE_PATHS = [("meta", "title"), ("meta", "author"), ("meta", "author_association"),
+               ("fix_request",), ("fix_run", "host"), ("fix_run", "question", "question")]
 ISSUE_SECTIONS = ("meta", "summary", "repro", "cluster", "analysis", "links", "resolution",
                   "fix_scan", "fix_request", "fix_run", "fix_thread", "fix_followup",
                   "fix_public", "fix_triage", "fix_choice", "feature_screen", "feature_decision",
@@ -260,14 +263,6 @@ class IssueStore:
         return self._issues.all(omit_paths=[("links", "candidates")],
                                 where=or_(c.state == "open", storekit.among(c.issue, numbers)))
 
-    def fix_issues(self) -> dict[int, issue_model.Issue]:
-        """The issues holding a fix attempt, request or public record (candidates
-        omitted) — the few the issue-fix worker's loops act on, read without the
-        rest of the table."""
-        where = storekit.json_has_any_key(schema.issues.c.data, self.engine.dialect.name,
-                                          ["fix_run", "fix_request", "fix_public"])
-        return self._issues.all(omit_paths=[("links", "candidates")], where=where)
-
     def issues_since(self, watermark: str | None, *, light: bool = False
                      ) -> tuple[dict[int, issue_model.Issue], str | None]:
         """`light` drops the LIGHT_OMIT paths server-side."""
@@ -278,6 +273,26 @@ class IssueStore:
         """The issues whose record holds one of `values` at `path`, filtered
         server-side. See storekit Collection.where_json."""
         return self._issues.where_json(path, values)
+
+    def fix_queue(self, statuses: Iterable[str]) -> dict[int, issue_model.Issue]:
+        """The issues whose fix request is in one of `statuses`, each holding only
+        its QUEUE_PATHS, projected server-side. Such a partial record has no
+        `meta.state`, so a save of it is refused."""
+        data = schema.issues.c.data
+        rows = self._issues.rows(
+            [data[p] for p in QUEUE_PATHS],
+            where=data[("fix_request", "status")].as_string().in_(sorted(set(statuses))))
+        out = {}
+        for n, *values in rows:
+            rec: dict = {"issue": n}
+            for path, value in zip(QUEUE_PATHS, values, strict=True):
+                if value is not None:
+                    section = rec
+                    for key in path[:-1]:
+                        section = section.setdefault(key, {})
+                    section[path[-1]] = value
+            out[n] = self._issue_view(rec)
+        return out
 
     def hunted_since(self, since: str) -> int:
         """How many issues hold a hunter's fix request queued at or after

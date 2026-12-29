@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from prospector_app.backend.snapshot import LazySnapshot
 
 
@@ -39,3 +41,21 @@ def test_a_refresh_clears_a_pending_stale_mark():
     snap.refresh()
     snap.ensure()
     assert calls == [True, False]
+
+
+def test_a_failed_refresh_keeps_a_pending_stale_mark():
+    fail, calls = [False], []
+
+    def freshen(full: bool) -> None:
+        calls.append(full)
+        if fail[0]:
+            raise ConnectionError("store down")
+    snap = LazySnapshot(freshen)
+    snap.ensure()
+    snap.mark_stale()
+    fail[0] = True
+    with pytest.raises(ConnectionError):
+        snap.refresh()
+    fail[0] = False
+    snap.ensure()
+    assert calls == [True, False, False]

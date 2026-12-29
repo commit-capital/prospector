@@ -50,6 +50,7 @@ def store(tmp_path, monkeypatch, capacity):
     s = IssueStore(tmp_path)
     for n in (1, 2):
         _issue(s, n)
+    monkeypatch.setattr(issue_data, "current", s.all_issues)
     return s
 
 
@@ -79,11 +80,9 @@ def test_run_once_claims_carries_out_and_books_the_ending(store, monkeypatch):
     assert not issue_fix_worker.run_once(store)
 
 
-def test_run_once_reads_only_queued_requests_not_the_whole_table(store, monkeypatch):
-    def all_issues(**kw):
-        raise AssertionError("run_once read the whole issue table")
-
-    monkeypatch.setattr(store, "all_issues", all_issues)
+def test_run_once_picks_without_reading_whole_records(store, monkeypatch):
+    for bulk in ("all_issues", "issues_matching"):
+        monkeypatch.setattr(store, bulk, lambda *a, **kw: pytest.fail("read whole records"))
     monkeypatch.setattr(fix_review_runner, "run_request",
                         lambda s, n, req, *, on_step: ("done", "Solved: fixed"))
     assert not issue_fix_worker.run_once(store)
@@ -1014,7 +1013,7 @@ def test_an_agent_outage_in_the_ten_minute_pass_trips_the_lanes(store, monkeypat
 
     tripped, ran = [], []
 
-    def down(store_, **_):
+    def down(*_, **_kw):
         raise headless_agent.AgentUnavailable("not logged in")
 
     monkeypatch.setattr(followup, "poll", down)
@@ -1030,7 +1029,7 @@ def _ten_minute_steps(monkeypatch) -> list[str]:
     ran: list[str] = []
     for module, name in ((followup, "poll"), (public_loop, "refresh"),
                          (public_loop, "answer_replies"), (public_loop, "sync")):
-        monkeypatch.setattr(module, name, lambda store_, name=name, **_: ran.append(name))
+        monkeypatch.setattr(module, name, lambda *_, name=name, **_kw: ran.append(name))
     return ran
 
 
@@ -1046,11 +1045,11 @@ def test_reply_routing_asks_the_capacity_only_when_a_reply_needs_it(store, capac
     from issue_triage import followup, public_loop
     handed: dict = {}
     monkeypatch.setattr(followup, "poll",
-                        lambda store_, **kw: handed.setdefault("poll", kw["may_route"]))
+                        lambda *_, **kw: handed.setdefault("poll", kw["may_route"]))
     monkeypatch.setattr(public_loop, "refresh", lambda store_, **kw: None)
     monkeypatch.setattr(public_loop, "answer_replies",
-                        lambda store_, **kw: handed.setdefault("answer", kw["may_route"]))
-    monkeypatch.setattr(public_loop, "sync", lambda store_, **kw: None)
+                        lambda *_, **kw: handed.setdefault("answer", kw["may_route"]))
+    monkeypatch.setattr(public_loop, "sync", lambda *_, **kw: None)
     monkeypatch.setenv("TRIAGE_ISSUE_FIX_PUBLIC", "live")
     capacity["open"] = False
     issue_fix_worker._every_ten_minutes(store)
