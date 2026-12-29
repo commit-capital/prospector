@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from pipeline import storekit
-from issue_triage.issue_freshness import UPDATED_BOUND, is_current
+from issue_triage.issue_freshness import FIX_SCAN_CRITERIA, UPDATED_BOUND, is_current
 
 if TYPE_CHECKING:
     from issue_triage.issue_store import IssueStore
@@ -124,24 +124,33 @@ class Issue:
     def repro_score(self) -> int | None:
         return (self.rec.get("repro") or {}).get("score")
 
-    def _fixed_now(self) -> bool:
+    def _scan_route(self) -> str | None:
+        """The close a current fix scan routes to: close-fixed when it cites a
+        merged fixer, close-stale when it finds the report obsolete and ANALYZE
+        has not called it a duplicate."""
         fs = self.rec.get("fix_scan") or {}
-        return (fs.get("status") == "fixed" and fs.get("fixed_by") is not None
-                and is_current(self, "fix_scan"))
+        if not is_current(self, "fix_scan"):
+            return None
+        if fs.get("status") == "fixed" and fs.get("fixed_by") is not None:
+            return "close-fixed"
+        if (fs.get("status") == "obsolete"
+                and (self.rec.get("analysis") or {}).get("disposition") != "close-dup"):
+            return "close-stale"
+        return None
 
     @property
     def disposition(self) -> str | None:
-        """close-fixed while the fix scan cites a merged fixer, else the stored
-        ANALYZE verdict, read as request-changes while a current fixability
-        triage waits on the author (`fixability`) unless ANALYZE closed or
-        linked it, and as close-disputed while an issue Prospector closed
+        """The fix scan's close (`_scan_route`), else the stored ANALYZE verdict,
+        read as request-changes while a current fixability triage waits on the
+        author (`fixability`) unless ANALYZE closed or linked it, and as
+        close-disputed while an issue Prospector closed
         stays closed after its author replied (`close_out`). Derived, so a
         staled fact heals the read in place."""
         if (self.state == "closed"
                 and ((self.rec.get("fix_public") or {}).get("closed") or {}).get("disputed")):
             return "close-disputed"
-        if self._fixed_now():
-            return "close-fixed"
+        if scanned := self._scan_route():
+            return scanned
         routed = (self.rec.get("analysis") or {}).get("disposition")
         if (routed not in ("close-dup", "close-fixed", "link-pr")
                 and (self.rec.get("fix_triage") or {}).get("verdict") == "ask"
@@ -159,7 +168,7 @@ class Issue:
 
     def _verdict(self) -> dict:
         """The section the rationale and gist come from."""
-        return self.rec.get("fix_scan" if self._fixed_now() else "analysis") or {}
+        return self.rec.get("fix_scan" if self._scan_route() else "analysis") or {}
 
     @property
     def rationale(self) -> str | None:
@@ -176,7 +185,7 @@ class Issue:
 
     @property
     def asks(self) -> list | None:
-        if self._fixed_now():
+        if self._scan_route():
             return None
         return (self.rec.get("analysis") or {}).get("asks")
 
@@ -199,12 +208,12 @@ class Issue:
 
     @property
     def fix_scan(self) -> dict | None:
-        """The already-fixed-detector verdict, without the freshness bookkeeping
-        (`checked_at`, `against_updated_at`) `_stamp` adds to the stored section."""
+        """The find-fixed verdict, without its freshness bookkeeping."""
         sec = self.rec.get("fix_scan")
         if sec is None:
             return None
-        return {k: v for k, v in sec.items() if k not in ("checked_at", "against_updated_at")}
+        return {k: v for k, v in sec.items()
+                if k not in ("checked_at", "against_updated_at", "criteria")}
 
     def _fix_section(self, name: str) -> dict | None:
         sec = self.rec.get(name)
@@ -430,26 +439,16 @@ class Issue:
                    for c in candidates):
             candidates.append({"pr": int(fixed_by), "how": "fix-found", "title": title})
         _stamp(self.rec, "links", self._links_with(candidates=candidates), None)
-        scan: dict = {"status": "fixed", "fixed_by": int(fixed_by)}
-        if upstream_date:
-            scan["upstream_date"] = upstream_date
-        if gist:
-            scan["gist"] = gist
-        if rationale:
-            scan["rationale"] = rationale
-        _stamp(self.rec, "fix_scan", scan, updated_at)
-        self._persist()
+        self.record_fix_scan("fixed", gist=gist, rationale=rationale, updated_at=updated_at,
+                             fixed_by=int(fixed_by), upstream_date=upstream_date)
 
     def record_fix_scan(self, status: str, *, gist: str | None = None,
                         rationale: str | None = None,
-                        updated_at: str | None = None) -> None:
-        """Record a non-closing fix-scan outcome (likely-fixed / not-fixed) without
-        touching the disposition — drives the tier-2 review lane and re-run skip."""
-        scan: dict = {"status": status}
-        if gist:
-            scan["gist"] = gist
-        if rationale:
-            scan["rationale"] = rationale
+                        updated_at: str | None = None, **found: object) -> None:
+        """Record a fix-scan outcome with whatever else the scan `found`; the
+        disposition follows on read (`_scan_route`)."""
+        scan = {"status": status, "criteria": FIX_SCAN_CRITERIA,
+                **{k: v for k, v in {"gist": gist, "rationale": rationale, **found}.items() if v}}
         _stamp(self.rec, "fix_scan", scan, updated_at)
         self._persist()
 

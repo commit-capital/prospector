@@ -1100,9 +1100,10 @@ def close_issue_fixed(n: int, action: models.IssueCloseFixedBody, *, dry_run: bo
 # stat cards), and — for fixed/dup — the templated comment posted when the operator
 # leaves the box empty.
 _CLOSE_REASON = {"not-planned": "not planned", "completed": "completed",
-                 "fixed": "completed", "dup": "duplicate"}
+                 "fixed": "completed", "dup": "duplicate", "obsolete": "not planned"}
 _CLOSE_ACTION = {"not-planned": "CLOSE_ISSUE", "completed": "CLOSE_ISSUE",
-                 "fixed": "CLOSE_ISSUE_FIXED", "dup": "CLOSE_ISSUE_DUP"}
+                 "fixed": "CLOSE_ISSUE_FIXED", "dup": "CLOSE_ISSUE_DUP",
+                 "obsolete": "CLOSE_ISSUE_OBSOLETE"}
 
 
 def close_issue_with_comment(n: int, action: models.IssueCloseBody, *,
@@ -1111,9 +1112,10 @@ def close_issue_with_comment(n: int, action: models.IssueCloseBody, *,
     comment, then close it with the disposition's state_reason. Dispositions:
     not-planned / completed are plain closes (comment required); fixed closes
     'completed' as fixed by `action.fixed_by`; dup closes 'duplicate' of
-    `action.canonical`. fixed/dup fall back to a templated comment when
-    the operator leaves it empty, and land as CLOSE_ISSUE_FIXED / CLOSE_ISSUE_DUP so
-    they attribute to the activity stat cards. Operator-asserted (light live checks,
+    `action.canonical`; obsolete closes 'not planned' on find-fixed's verdict.
+    fixed/dup/obsolete fall back to a templated comment when the operator leaves it
+    empty, and land as their own `_CLOSE_ACTION` so they attribute to the activity
+    stat cards. Operator-asserted (light live checks,
     no recorded-link requirement), gated on issues.close_gate, reversible."""
     from prospector_app.backend import issues as issues_mod
     disp = action.disposition
@@ -1132,6 +1134,8 @@ def close_issue_with_comment(n: int, action: models.IssueCloseBody, *,
         comment = issues_mod.fixed_issue_comment(int(action.fixed_by))
     elif not comment and disp == "dup":
         comment = issues_mod.dup_issue_comment(action.canonical)
+    elif not comment and disp == "obsolete":
+        comment = issues_mod.stored_obsolete_comment(int(n))
     plan = [f'comment: "{comment[:80]}…"', f"close issue #{n} ({reason})"]
 
     if dry_run or not bot_token.available():

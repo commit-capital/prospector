@@ -5,11 +5,12 @@ import { CommentEditor } from "./CommentEditor";
 import { landed, ExecResultChip } from "./execResult";
 import { Select } from "./Select";
 
-type IAct = "already-fixed" | "dup" | "not-planned" | "completed" | "comment";
+type IAct = "already-fixed" | "dup" | "obsolete" | "not-planned" | "completed" | "comment";
 
 const OPTS: { v: IAct; label: string }[] = [
   { v: "already-fixed", label: "close as already fixed" },
   { v: "dup", label: "close as dup of" },
+  { v: "obsolete", label: "close as no longer applicable" },
   { v: "not-planned", label: "close as not planned" },
   { v: "completed", label: "close as completed" },
   { v: "comment", label: "comment" },
@@ -19,12 +20,13 @@ const OPTS: { v: IAct; label: string }[] = [
 function recommended(d: IssueDetail): IAct {
   if (d.disposition === "close-fixed" && d.analysis?.fixed_by) return "already-fixed";
   if (d.disposition === "close-dup") return "dup";
+  if (d.disposition === "close-stale") return "obsolete";
   return "comment";
 }
 
-// Default comment for the chosen action. The fixed/dup templates come from the
-// backend (d.fixed_comment / d.dup_comment — the same fixed_issue_comment /
-// dup_issue_comment the executor posts); the request-repro seed is rendered
+// Default comment for the chosen action. The fixed/dup/obsolete templates come
+// from the backend (d.fixed_comment / d.dup_comment / d.obsolete_comment — the
+// ones the executor posts); the request-repro seed is rendered
 // from the issue's own asks.
 function defaultComment(a: IAct, d: IssueDetail, canonical: string, fixer: string): string {
   // d.fixed_comment / d.dup_comment cite the analyzed fixer/canonical; only
@@ -32,14 +34,15 @@ function defaultComment(a: IAct, d: IssueDetail, canonical: string, fixer: strin
   // renders the template for the actual target.
   if (a === "already-fixed") return Number(fixer) === d.analysis?.fixed_by ? (d.fixed_comment ?? "") : "";
   if (a === "dup") return Number(canonical) === d.analysis?.canonical ? (d.dup_comment ?? "") : "";
+  if (a === "obsolete") return d.obsolete_comment ?? "";
   if (a === "comment" && d.disposition === "request-repro" && d.analysis?.asks?.length)
     return `Thanks for the report! To help us reproduce this, could you share:\n${d.analysis.asks.map((x) => `- ${x}`).join("\n")}`;
   return "";
 }
 
 /** The action row under the issue Summary's suggested action: close (already-fixed / dup /
- *  not-planned / completed) / comment, plus reopen. The stored triage verdict
- *  (d.disposition) picks the pre-selected action; the fixed/dup default comments
+ *  obsolete / not-planned / completed) / comment, plus reopen. The stored triage verdict
+ *  (d.disposition) picks the pre-selected action; the fixed/dup/obsolete default comments
  *  come from the backend so the same wording the executor posts is previewed. */
 export function IssueActionBar({ d, onActed }: { d: IssueDetail; onActed?: () => void }) {
   const { botLogin, dryRun, reportResult } = useExec();
@@ -108,7 +111,7 @@ export function IssueActionBar({ d, onActed }: { d: IssueDetail; onActed?: () =>
     <div className="pr-actions-wrap stacked">
       <div className="pr-actions">
         <Select value={action} onChange={(next) => setAction(next as IAct)} disabled={busy}>
-          {OPTS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          {OPTS.filter((o) => o.v !== "obsolete" || d.disposition === "close-stale").map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
         </Select>
         {action === "dup" && (
           <input className="canon" placeholder="#" value={canonical}

@@ -347,8 +347,8 @@ def get_issue(n: int) -> dict | None:
         {"text": broke, "certain": True} if broke
         else {"text": story["prospector_fault"], "certain": False}
         if story and story.get("prospector_fault") else None)
-    # The effective verdict, matching row["disposition"]: while the fix scan cites
-    # a merged fixer it supplies the route, the rationale, and the gist.
+    # The effective verdict, matching row["disposition"]: a fix scan that routes to
+    # a close supplies the rationale and the gist too.
     # A request-changes read off the triage alone leaves the issue unanalyzed.
     row["analysis"] = None if i.disposition is None or (
         i.disposition == "request-changes" and i.section("analysis") is None) else {
@@ -363,6 +363,8 @@ def get_issue(n: int) -> dict | None:
     fixer, canon = i.fixed_by, i.canonical
     row["fixed_comment"] = fixed_issue_comment(int(fixer)) if fixer else None
     row["dup_comment"] = dup_issue_comment(int(canon)) if canon else None
+    row["obsolete_comment"] = (obsolete_issue_comment((i.fix_scan or {})["explanation"])
+                               if i.disposition == "close-stale" else None)
     cl = clusters.get(i.cluster_id) if i.cluster_id else None
     row["cluster_label"] = (cl.curation or {}).get("label") if cl else None
     row["fix_request"] = i.fix_request
@@ -434,8 +436,8 @@ def feature_mockup(n: int) -> str | None:
 
 _REPRO_RANK = {"A": 5, "B": 4, "C": 3, "D": 2, "E": 1, "F": 0}
 # Most actionable first; unanalyzed issues have no rank and always sort last.
-_DISP_RANK = {"close-disputed": -1, "link-pr": 0, "close-dup": 1, "request-changes": 2, "request-repro": 3,
-              "needs-human": 4}
+_DISP_RANK = {"close-disputed": -1, "link-pr": 0, "close-dup": 1, "close-fixed": 2,
+              "close-stale": 3, "request-changes": 4, "request-repro": 5, "needs-human": 6}
 _ISSUE_SORT_KEYS = {
     "number": lambda r: r["number"],
     "title": lambda r: (r["title"] or "").lower(),
@@ -693,11 +695,12 @@ def duplicate_groups() -> list[dict]:
 
 
 def already_fixed() -> dict[str, list[dict]]:
-    """The already-fixed worklist. `fixed` = tier-1 open issues with a close-fixed
+    """The find-fixed worklist. `fixed` = tier-1 open issues with a close-fixed
     disposition, a current fix_scan, and a fixer that a live check shows merged —
     each prefilled with the bot comment, pain-sorted. `likely_fixed` = tier-2 open
-    issues (fix_scan.status == "likely-fixed") for human review. `not-fixed` issues
-    appear in neither."""
+    issues (fix_scan.status == "likely-fixed") for human review. `obsolete` = open
+    issues whose premise a product change removed (close-stale), with the evidence
+    and the prefilled comment. `not-fixed` issues appear in none."""
     _sync_store_root()
     issues = issue_data.full_issues()
     clusters = issue_data.clusters()
@@ -709,6 +712,7 @@ def already_fixed() -> dict[str, list[dict]]:
 
     fixed_candidates: list[tuple[int, int, dict]] = []
     likely: list[dict] = []
+    obsolete: list[dict] = []
     for n, iss in issues.items():
         if iss.state != "open":
             continue
@@ -722,6 +726,12 @@ def already_fixed() -> dict[str, list[dict]]:
                            "gist": scan.get("gist"), "rationale": scan.get("rationale"),
                            "pain": pain_of(iss),
                            "url": f"https://github.com/{settings.repo()}/issues/{n}"})
+        elif iss.disposition == "close-stale":
+            obsolete.append({"number": n, "title": iss.title,
+                             "gist": scan.get("gist"), "rationale": scan.get("rationale"),
+                             "evidence": scan["evidence"], "pain": pain_of(iss),
+                             "comment": obsolete_issue_comment(scan["explanation"]),
+                             "url": f"https://github.com/{settings.repo()}/issues/{n}"})
     fixer_states = _live_pr_states(sorted({pr for _, pr, _ in fixed_candidates}))
     fixed: list[dict] = []
     for n, pr, scan in fixed_candidates:
@@ -735,9 +745,9 @@ def already_fixed() -> dict[str, list[dict]]:
                       "comment": fixed_issue_comment(pr),
                       "url": f"https://github.com/{settings.repo()}/issues/{n}",
                       "fixer_url": f"https://github.com/{settings.repo()}/pull/{pr}"})
-    fixed.sort(key=lambda g: -(g.get("pain") or 0))
-    likely.sort(key=lambda g: -(g.get("pain") or 0))
-    return {"fixed": fixed, "likely_fixed": likely}
+    for lane in (fixed, likely, obsolete):
+        lane.sort(key=lambda g: -(g.get("pain") or 0))
+    return {"fixed": fixed, "likely_fixed": likely, "obsolete": obsolete}
 
 
 def _live_state(n: int) -> str | None:
@@ -785,6 +795,31 @@ def fixed_issue_comment(pr: int) -> str:
             "fixed — please reopen if you still hit it on a build that includes that change.")
 
 
+def obsolete_issue_comment(explanation: str) -> str:
+    """The comment the configured bot posts when closing an obsolete report:
+    find-fixed's `explanation` of the product change, made inert."""
+    from issue_triage import public_comments
+    return (f"{public_comments.quiet(explanation)}. This report no longer applies to the current product, "
+            "so we're closing it. Thanks for filing it! If you still see the problem, please reply here "
+            "with the details and we'll take another look.")
+
+
+def stored_obsolete_comment(n: int) -> str:
+    iss = _store().load_issue(n)
+    return obsolete_issue_comment(((iss.fix_scan if iss else None) or {})["explanation"])
+
+
+def _as_upstream(iss: Issue) -> Issue | None:
+    """`iss` with the state and content time GitHub reports now, None when it
+    cannot be read."""
+    from issue_triage import fetch_issues, issue_model
+    live = next(iter(fetch_issues.fetch_numbers([iss.number]) or []), None)
+    if live is None:
+        return None
+    fresh = {k: live.get(k) for k in ("state", "updated_at", "content_updated_at")}
+    return issue_model.Issue(None, {**iss.raw, "meta": {**iss.raw["meta"], **fresh}})
+
+
 def close_dup_gate(n: int) -> tuple[bool, str]:
     """The executor's pre-write gate for closing issue `n` as a duplicate — the
     issue-side analog of gates.merge_eligibility. Loads the issue + its cluster
@@ -803,7 +838,9 @@ def close_dup_gate(n: int) -> tuple[bool, str]:
 def close_gate(n: int, disposition: str, comment: str | None,
                fixed_by: int | None, canonical: int | None) -> tuple[bool, str]:
     """The executor's pre-write gate for an operator-directed issue close.
-    `disposition` is one of 'not-planned' | 'completed' | 'fixed' | 'dup'. Every
+    `disposition` is one of 'not-planned' | 'completed' | 'fixed' | 'dup' |
+    'obsolete'. An obsolete close must pass issue_gates.close_obsolete_eligibility
+    against the issue as GitHub reports it now. Every other
     disposition requires the issue in the store and still open upstream (live-checked
     via _live_state, fail-open when GitHub is unreachable). A plain close
     (not-planned/completed) also requires a non-empty comment. 'fixed' requires a
@@ -811,7 +848,7 @@ def close_gate(n: int, disposition: str, comment: str | None,
     `canonical` issue. Operator-asserted: it does not require the fixer/dup link to
     be one the pipeline already recorded, and the canonical's state or resolution
     does not affect whether the duplicate relationship is valid."""
-    if disposition not in ("not-planned", "completed", "fixed", "dup"):
+    if disposition not in ("not-planned", "completed", "fixed", "dup", "obsolete"):
         return False, f"invalid disposition {disposition!r}"
     if disposition == "fixed" and not fixed_by:
         return False, "a fixer PR is required"
@@ -820,8 +857,12 @@ def close_gate(n: int, disposition: str, comment: str | None,
     if disposition in ("not-planned", "completed") and not (comment or "").strip():
         return False, "a comment is required"
     st = _store()
-    if st.load_issue(int(n)) is None:
+    iss = st.load_issue(int(n))
+    if iss is None:
         return False, "issue not in store"
+    if disposition == "obsolete":
+        from issue_triage import issue_gates
+        return issue_gates.close_obsolete_eligibility(_as_upstream(iss))
     if _live_state(int(n)) == "closed":
         return False, "issue already closed"
     if disposition == "fixed" and fixed_by is not None:

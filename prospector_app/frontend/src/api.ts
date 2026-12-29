@@ -1867,9 +1867,9 @@ export interface IssueSearchSpec extends IssueFilterSpec {
   maintainer?: boolean;
   author_return?: boolean;
 }
-export type IssueDisposition = "not-planned" | "completed" | "fixed" | "dup";
+export type IssueDisposition = "not-planned" | "completed" | "fixed" | "dup" | "obsolete";
 /** The issue pipeline's per-issue triage verdict (issue ANALYZE). */
-export type IssueTriageDisposition = "close-dup" | "close-fixed" | "request-changes" | "request-repro"
+export type IssueTriageDisposition = "close-dup" | "close-fixed" | "close-stale" | "request-changes" | "request-repro"
   | "link-pr" | "needs-human" | "close-disputed";
 /** The stored analysis section: the verdict plus the agent's written reasons. */
 interface IssueAnalysis {
@@ -1933,6 +1933,7 @@ export interface IssueDetail extends IssueRow {
   analysis: IssueAnalysis | null;
   fixed_comment: string | null;
   dup_comment: string | null;
+  obsolete_comment: string | null;
   cluster_label: string | null;
   fix_request?: IssueFixRequest | null;
   /** Whether an operator's action takes the queued request's place (fix_review.replaceable). */
@@ -2124,6 +2125,13 @@ export interface IssueLikelyFixedItem {
   rationale: string | null;
   pain: number | null;
   url: string;
+}
+
+/** One open issue whose premise a product change removed. `comment` is the
+ *  close note the executor posts by default. */
+export interface IssueObsoleteItem extends IssueLikelyFixedItem {
+  evidence: { what_changed: string; change_source: string; original_scenario: string; replacement_check: string };
+  comment: string;
 }
 
 /** Where the app's 🐞 Feedback button files issues, plus the operator login
@@ -2448,7 +2456,7 @@ export const api = {
     postJson<{ spec: IssueSearchSpec; note: string }>("/api/issues/search", { query }),
   issueDuplicates: () => get<{ groups: IssueDupGroup[] }>("/api/issues/duplicates"),
   issuesAlreadyFixed: () =>
-    get<{ fixed: IssueFixedItem[]; likely_fixed: IssueLikelyFixedItem[] }>("/api/issues/already-fixed"),
+    get<{ fixed: IssueFixedItem[]; likely_fixed: IssueLikelyFixedItem[]; obsolete: IssueObsoleteItem[] }>("/api/issues/already-fixed"),
   getIssue: (n: number) => get<IssueDetail>(`/api/issues/${n}`),
   /** Queue an action on the issue's fix attempt; rejects with the server's
    *  reason when it does not fit (409). */

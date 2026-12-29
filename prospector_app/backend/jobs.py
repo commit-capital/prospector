@@ -12,7 +12,7 @@ parameter is a validated integer cluster id, PR number, or count.
   - issue-analyze : issue pipeline ANALYZE — parallel-batch dispositions for the
                     `count` lowest-id pending issues (store writes only, nothing
                     upstream)
-  - issue-find-fixed : detect already-fixed open issues (gh-heavy, pain-ranked waves)
+  - issue-find-fixed : detect already-fixed and obsolete open issues (gh-heavy, pain-ranked waves)
   - feature-screen : screen open feature requests (agents, store writes only)
   - security-sweep : alert ingest → alert find-fixed → advisory ingest → advisory
                      find-fixed, one process (bot reads, store writes, agents)
@@ -202,7 +202,7 @@ JOB_SPECS: dict[str, JobSpec] = {
     },
     "issue-find-fixed": {
         "label": "Issue find-fixed",
-        "detail": "detect already-fixed open issues. gh-heavy, pain-ranked waves.",
+        "detail": "detect already-fixed and obsolete open issues. gh-heavy, pain-ranked waves.",
         "agentic": True,
         "ledger": ("issue", ("find-fixed",)),
         "needs_count": True,

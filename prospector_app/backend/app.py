@@ -1355,8 +1355,8 @@ def issue_duplicates():
 
 @app.get("/api/issues/already-fixed")
 def issues_already_fixed():
-    """The already-fixed worklist: tier-1 close-fixed issues with a live-merged
-    fixer (ready to close), and tier-2 likely-fixed issues for human review."""
+    """The find-fixed worklist: tier-1 close-fixed issues with a live-merged fixer
+    (ready to close), and tier-2 likely-fixed and obsolete issues for human review."""
     return issues_mod.already_fixed()
 
 

@@ -1,6 +1,6 @@
 """already_fixed(): tier-1 issues (close-fixed, current fix_scan, live-merged
 fixer) surface pain-sorted with a prefilled comment; tier-2 (likely-fixed) list
-surfaces separately; not-fixed issues appear in neither."""
+and obsolete reports surface separately; not-fixed issues appear in none."""
 from prospector_app.backend import issues
 from issue_triage.issue_store import IssueStore
 
@@ -13,6 +13,9 @@ def _store(tmp_path):
     b.record_fix_scan("likely-fixed", gist="Looks fixed.", rationale="no PR")
     c = st.create_issue(7, {"title": "still broken", "state": "open", "updated_at": "T1"})
     c.record_fix_scan("not-fixed")
+    d = st.create_issue(8, {"title": "retired", "state": "open", "updated_at": "T1"})
+    d.record_fix_scan("obsolete", evidence={"what_changed": "HipChat sync was removed"},
+                      explanation="HipChat sync was removed in 3.0.")
     return st
 
 
@@ -27,6 +30,9 @@ def test_already_fixed_partitions_tiers(tmp_path, monkeypatch):
     assert out["fixed"][0]["fixed_by"] == 42
     assert out["fixed"][0]["comment"]  # prefilled fixed_issue_comment
     assert [g["number"] for g in out["likely_fixed"]] == [6]
+    assert [g["number"] for g in out["obsolete"]] == [8]
+    assert out["obsolete"][0]["evidence"] == {"what_changed": "HipChat sync was removed"}
+    assert "HipChat sync was removed in 3" in out["obsolete"][0]["comment"]
 
 
 def test_already_fixed_excludes_unmerged_fixer(tmp_path, monkeypatch):

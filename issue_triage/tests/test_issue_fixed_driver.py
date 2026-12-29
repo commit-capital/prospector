@@ -1,4 +1,6 @@
 """Find-fixed driver: candidate selection (pain order), bundle, verdict application."""
+import pytest
+
 from issue_triage import issue_fixed_driver, issue_store
 
 META = {"title": "t", "body": "b", "state": "open", "updated_at": "T1"}
@@ -159,3 +161,62 @@ def test_apply_fixed_supersedes_needs_human(tmp_path):
     got = st.load_issue(5)
     assert got.disposition == "close-fixed"      # a found fix outranks needs-human
     assert got.fixed_by == 42
+
+
+def _obsolete(**over) -> dict:
+    return {"issue": 5, "status": "obsolete", "fixed_by": None, "gist": "HipChat sync fails.",
+            "rationale": "The HipChat integration was removed in #90.",
+            "obsolete_evidence": {
+                "what_changed": "The HipChat integration was removed in 3.0.",
+                "change_source": "#90 and the 3.0 changelog",
+                "original_scenario": "Nothing can start a HipChat sync any more.",
+                "replacement_check": "Slack sync replaced it and retries the failed call.",
+                "persists_in_replacement": False},
+            "explanation": "The HipChat integration was removed in 3.0.", **over}
+
+
+def _with_evidence(**over) -> dict:
+    return _obsolete(obsolete_evidence={**_obsolete()["obsolete_evidence"], **over})
+
+
+def test_a_retired_workflow_with_evidence_routes_to_close_stale(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    st.create_issue(5, META).route_to("needs-human", "judgement call")
+    issue_fixed_driver.apply_verdicts(st, [_obsolete()])
+    got = st.load_issue(5)
+    assert got.disposition == "close-stale"
+    assert got.fixed_by is None and got.candidate_prs == []
+    assert got.rationale == "The HipChat integration was removed in #90."
+    assert issue_fixed_driver.candidates(st) == []
+
+
+@pytest.mark.parametrize("verdict", [
+    pytest.param(_obsolete(obsolete_evidence=None), id="no evidence, only age"),
+    pytest.param(_with_evidence(change_source=" "), id="no source for the change"),
+    pytest.param(_with_evidence(replacement_check=""), id="replacement not checked"),
+    pytest.param(_with_evidence(persists_in_replacement=True), id="replacement still has it"),
+    pytest.param(_with_evidence(persists_in_replacement=None), id="replacement inconclusive"),
+    pytest.param(_obsolete(explanation=""), id="nothing to tell the reporter"),
+    pytest.param(_obsolete(fixed_by=42), id="names a fixer"),
+])
+def test_an_unproven_obsolete_verdict_is_refused(tmp_path, verdict):
+    st = issue_store.IssueStore(tmp_path)
+    st.create_issue(5, META)
+    with pytest.raises(ValueError):
+        issue_fixed_driver.apply_verdicts(st, [verdict])
+    assert st.load_issue(5).fix_scan is None
+
+
+def test_not_fixed_scans_under_older_criteria_are_judged_again_last(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    for n, status in ((4, "not-fixed"), (5, "likely-fixed"), (6, "not-fixed")):
+        iss = st.create_issue(n, META)
+        iss.record_fix_scan(status)
+        if n != 6:
+            del iss.rec["fix_scan"]["criteria"]
+            st.save_issue(iss.rec)
+    st.create_issue(7, META)
+    cluster = st.create_issue_cluster(1, "hi")
+    cluster.set_members([4])
+    cluster.set_pain(9.0)
+    assert issue_fixed_driver.candidates(st) == [7, 4]

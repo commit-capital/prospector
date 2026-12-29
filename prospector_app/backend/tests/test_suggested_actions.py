@@ -98,7 +98,7 @@ def test_issue_backlogs_suggest_ingest_analysis_and_fix_scan():
     assert set(kinds) == {"issue-ingest", "issue-analyze", "issue-find-fixed"}
     assert kinds["issue-analyze"]["count"] == sa.ISSUE_BATCH
     assert kinds["issue-analyze"]["estimate_seconds"] == 2.0 * sa.ISSUE_BATCH
-    assert "5 open issues have no current fix scan" in kinds["issue-find-fixed"]["reason"]
+    assert "5 open issues due a fix scan" in kinds["issue-find-fixed"]["reason"]
     assert kinds["issue-find-fixed"]["count"] == 5
 
 

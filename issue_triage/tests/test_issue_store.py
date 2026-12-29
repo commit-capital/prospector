@@ -201,3 +201,15 @@ def test_reconciled_issues_are_the_stored_open_and_the_named(tmp_path):
     for n, state in ((1, "open"), (2, "closed"), (3, "closed")):
         st.create_issue(n, {**GOOD_META, "state": state})
     assert set(st.reconciled_issues([3])) == {1, 3}
+
+
+def test_an_obsolete_scan_needs_evidence_and_no_fixer(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    iss = st.create_issue(5, {"title": "t", "state": "open", "updated_at": "T1"})
+    full = {"status": "obsolete", "evidence": {"what_changed": "removed"}, "explanation": "Removed."}
+    iss.rec["fix_scan"] = full
+    st.save_issue(iss.rec)
+    for bad in ({**full, "evidence": None}, {**full, "explanation": ""}, {**full, "fixed_by": 42}):
+        iss.rec["fix_scan"] = bad
+        with pytest.raises(issue_store.ValidationError):
+            st.save_issue(iss.rec)

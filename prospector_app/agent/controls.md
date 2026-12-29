@@ -89,8 +89,8 @@ except Re-verify.
 ### Issue page (flyout)
 
 **Action bar** (`IssueActionBar.tsx`). The dropdown offers close as
-already-fixed (fixer #), dup of (canonical #), not planned, completed, or
-comment.
+already-fixed (fixer #), dup of (canonical #), no longer applicable (only with
+find-fixed's obsolete verdict), not planned, completed, or comment.
 - Close fixed, with the recorded fixer: POST
   /api/execute/issue/{n}/close-fixed → `executor.close_issue_fixed`. It checks
   that the PR merged.

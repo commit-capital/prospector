@@ -85,6 +85,19 @@ def close_fixed_eligibility(issue: Issue, fixed_by_state: str | None,
     return True, "fixing PR merged, issue open — ready to close as fixed"
 
 
+def close_obsolete_eligibility(issue: Issue | None) -> tuple[bool, str]:
+    """Executor's pre-write gate for closing an obsolete report. `issue` carries
+    its state and content time as GitHub reports them now, None when they could
+    not be read, so a verdict older than the thread refuses."""
+    if issue is None:
+        return False, "the issue could not be read from GitHub"
+    if issue.state != "open":
+        return False, f"issue is {issue.state} upstream — no action needed"
+    if issue.disposition != "close-stale":
+        return False, "no current obsolete verdict — run issue ingest, then find-fixed"
+    return True, "report is obsolete, issue open — ready to close"
+
+
 def issue_cluster_state(cluster: IssueCluster, issues: dict[int, Issue],
                         today: str | None = None) -> str:
     """Derived board chip: needs-curation | dup-ready | awaiting-repro | no-dups | done."""

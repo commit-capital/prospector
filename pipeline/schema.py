@@ -162,7 +162,10 @@ _JSON = JSON().with_variant(JSONB, "postgresql")
 #      the profile's scope rules) and an analysis may carry `scope_rule` and
 #      `source`; an older orphan pass re-dispositions a screened PR as merge,
 #      and an older reconcile drops the rule its close comment cites.
-STORE_SCHEMA_VERSION = 51
+# 52 — an issue's fix_scan may be `obsolete`, with its `evidence` and
+#      `explanation`, and names the `criteria` it was judged under; an older
+#      validator refuses the status, and an older find-fixed drops `criteria`.
+STORE_SCHEMA_VERSION = 52
 
 # saved_at is a microsecond-resolution ISO timestamp stamped on every save — when
 # the store row was last written (distinct from `updated_at`, which mirrors the

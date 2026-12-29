@@ -139,3 +139,15 @@ def test_main_checks_merged_explicit_fixer_with_agent(tmp_path, monkeypatch):
     assert got.disposition == "close-fixed"
     assert got.fixed_by == 42
     assert issue_fixed_driver.candidates(st) == []
+
+
+def test_a_verdict_is_stale_when_the_issue_changed_while_the_agent_read_it(tmp_path, monkeypatch):
+    st = _seed(tmp_path, 2)
+
+    def run(prompt, **kw):
+        st.edit_issue(1).set_meta({**META, "body": "edited", "updated_at": "T2"})
+        return _fenced([{"issue": n, "status": "not-fixed", "rationale": "r"} for n in (1, 2)])
+
+    monkeypatch.setattr(find_fixed.headless_agent, "run_agent", run)
+    assert find_fixed.scan_batch(st, [1, 2]) == 2
+    assert issue_fixed_driver.candidates(st) == [1]
