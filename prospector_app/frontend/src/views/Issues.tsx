@@ -1,7 +1,7 @@
 import { AuthorReturnNote } from "../components/AuthorReturn";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api, type IssueRow, type IssueDupGroup, type IssuePR, type IssueExecResult, type IssueCloseItem, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueLikelyFixedItem, type IssueObsoleteItem, type IssueSearchSpec } from "../api";
+import { api, type IssueRow, type IssuePR, type IssueExecResult, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueSearchSpec } from "../api";
 import { AgentSearchBar, DeepReasonChip, DeepSearchBanner } from "../components/shared/AgentSearch";
 import { useDeepSearch } from "../useDeepSearch";
 import { PRLink } from "../components/PRLink";
@@ -15,13 +15,11 @@ import { cycleSort, type SortDir } from "../sortCycle";
 import { FilterSummary } from "../components/shared/FilterSummary";
 import { buildIssueFilterParts } from "../components/issues/issueFilterParts";
 import { IssueColumnFilterPopout, ISSUE_FILTERABLE_COLS, isIssueColFilterActive } from "../components/issues/IssueColumnFilterPopout";
-import { TrustedAuthorName } from "../components/TrustedAuthor";
 import { AuthorHover } from "../components/AuthorHover";
-import { perIssueRefs } from "../components/issues/issueCloseRefs";
+import { obsoleteComments, perIssueRefs } from "../components/issues/issueCloseRefs";
 import { EVIDENCE, REFERENCED, linkStateChip } from "../components/issues/issueLinkChips";
 import { IssueCloseConfirmDialog, type IssueClosePlan } from "../components/issues/IssueCloseConfirmDialog";
-import { ObsoleteSection } from "../components/issues/ObsoleteSection";
-import { SkeletonRows } from "../components/SkeletonRows";
+import { DISP_FILTERS, dispositionLabel, shownDispFilters } from "../components/issues/dispFilters";
 import { FixStatusChip } from "../components/IssueFixPanel";
 import { peekRead, runRead } from "../readCache";
 import { ISSUE_PAGE_SIZE as PAGE_SIZE, ISSUE_TABLE_FIRST_PAGE, issueTableRead, type IssueSortKey } from "./issueTable";
@@ -54,14 +52,14 @@ const DISP_CHIP: Record<IssueTriageDisposition, { cls: string; hint: string }> =
   "request-changes": { cls: "chip-yellow", hint: "Below the report bar. The reporter was asked to fix the report" },
   "request-repro": { cls: "chip-yellow", hint: "Real but under-specified. Needs reporter info (see asks)" },
   "needs-human": { cls: "chip-muted", hint: "Ambiguous, a judgement call, or a feature request" },
-  "close-disputed": { cls: "chip-red", hint: "Prospector closed it and its author replied that it was wrong" },
+  "close-disputed": { cls: "chip-red", hint: "Prospector closed it by itself and its author has replied since. Reopen it or leave it closed" },
 };
 
 // The issue pipeline's triage verdict as a chip; unanalyzed issues render a dash.
 export function DispositionChip({ d }: { d: IssueTriageDisposition | null }) {
   if (!d) return <span className="muted">—</span>;
   const { cls, hint } = DISP_CHIP[d];
-  return <span className={`chip ${cls} sm`} title={hint}>{d}</span>;
+  return <span className={`chip ${cls} sm`} title={hint}>{dispositionLabel(d)}</span>;
 }
 
 // The PRs that may address an issue. Evidence-backed matches — an explicit
@@ -112,219 +110,13 @@ export function ReproChip({ grade }: { grade: string | null }) {
   return <span className={`chip ${cls} sm`} title="Reproduction quality grade from issue triage (A best → F worst)">repro {grade}</span>;
 }
 
-// One duplicate-cluster card: the canonical issue, the dups to close against it,
-// and the PRs cross-linked to the cluster. Closing posts the dup-pointer comment
-// + closes each dup as the configured bot (gated; dry-run unless a bot token exists).
-function DupGroupCard({ g }: { g: IssueDupGroup }) {
-  const { botLogin, dryRun } = useExec();
-  const [results, setResults] = useState<Record<number, IssueExecResult>>({});
-  const [busy, setBusy] = useState(false);
-  const [excluded, setExcluded] = useState<Set<number>>(new Set());
-  const [copied, setCopied] = useState(false);
-  const [mode, setMode] = useState<"dup" | "fixed">("dup");
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Prefill the box with the exact default note the executor would post for the
-  // current mode, editable in place. Clearing the box falls back to the server
-  // template at post time.
-  const [comment, setComment] = useState(g.dup_comment);
-  // Switch close mode and reset the box to that mode's default note.
-  const pickMode = (m: "dup" | "fixed") => {
-    setMode(m);
-    setComment(m === "fixed" ? (g.fixed_comment ?? "") : g.dup_comment);
-    setMenuOpen(false);
-  };
-  const [sp, setSp] = useSearchParams();
-  const ref = useRef<HTMLElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // The merged PR that fixes an issue in this cluster, if any — enables "close as
-  // fixed". The backend picks it and writes fixed_comment from that same pick, so
-  // the button and the prefilled note always name the one PR.
-  const fixer = g.fixed_by;
-
-  // Dismiss the close-mode menu on a click outside it.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [menuOpen]);
-
-  // A shareable deep-link to this card: ?dup=<cluster> selects it; landing on that
-  // URL scrolls the card into view and highlights it.
-  const linked = g.cluster != null && sp.get("dup") === String(g.cluster);
-  useEffect(() => {
-    // Instant scroll — Chrome silently drops repeated window-level smooth
-    // scrollIntoView calls, and landing on the card is the point of the link.
-    if (linked) ref.current?.scrollIntoView({ block: "center" });
-  }, [linked]);
-  const copyLink = () => {
-    if (g.cluster == null) return;
-    setSp((prev) => { prev.set("dup", String(g.cluster)); return prev; }, { replace: true });
-    const url = `${window.location.origin}${window.location.pathname}?dup=${g.cluster}`;
-    void navigator.clipboard?.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  };
-
-  const dupTargets = g.dups.filter((d) => !excluded.has(d.number)).map((d) => d.number);
-  // Close-as-fixed also closes the canonical (it too is fixed by the merged PR);
-  // close-as-dup keeps the canonical as the survivor.
-  const targets = mode === "fixed" ? [g.canonical, ...dupTargets] : dupTargets;
-  const close = async (ns: number[]) => {
-    const c = comment.trim() || undefined;
-    const items = ns.map((n): IssueCloseItem => mode === "fixed" && fixer != null
-      ? { issue: n, action: "close-fixed", fixed_by: fixer, comment: c }
-      : { issue: n, action: "close-dup", canonical: g.canonical, comment: c });
-    setBusy(true);
-    setMenuOpen(false);
-    try {
-      await api.closeIssues(items, dryRun, (res) => setResults((r) => ({ ...r, [res.issue]: res })));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const toggle = (n: number) =>
-    setExcluded((s) => { const next = new Set(s); if (next.has(n)) next.delete(n); else next.add(n); return next; });
-
-  return (
-    <section ref={ref} id={g.cluster != null ? `dup-${g.cluster}` : undefined}
-             className={`dup-card${linked ? " dup-card-linked" : ""}`}>
-      <div className="dup-card-head">
-        <div>
-          <span className={`dup-keep${mode === "fixed" ? " dup-keep-off" : ""}`}
-                title={mode === "fixed" ? "Closed as fixed too. It is resolved by the merged PR" : "Kept as the canonical survivor"}>
-            {mode === "fixed" ? "CLOSE" : "KEEP"}</span> <IssueLink n={g.canonical} /> <b className="dup-canon-title">{g.canonical_title}</b>
-          {results[g.canonical] && <span className={`chip chip-${chipTone(results[g.canonical].status)} sm`} title={results[g.canonical].detail}>{results[g.canonical].status}</span>}
-          {g.cluster != null && (
-            <button className="dup-permalink" onClick={copyLink}
-                    title="Copy a shareable link to this cluster">{copied ? "copied ✓" : "🔗"}</button>
-          )}
-        </div>
-        <div className="dup-card-meta">
-          {g.pain != null && <span className="chip chip-purple sm" title="Pain rank for this cluster (higher = more impactful)">pain {g.pain.toFixed(2)}</span>}
-          {g.subsystem && <span className="chip chip-muted sm">{g.subsystem}</span>}
-        </div>
-      </div>
-      {g.label && <div className="muted small dup-label">{g.label}</div>}
-      {g.linked_prs.length > 0 && (
-        <div className="dup-prs"><span className="muted small">PRs that may fix it: </span><LinkedPRs prs={g.linked_prs} /></div>
-      )}
-
-      <table className="grid compact dup-table">
-        <thead><tr><th></th><th>Duplicate</th><th>Author</th><th>Repro</th><th></th></tr></thead>
-        <tbody>
-          {g.dups.map((d) => {
-            const res = results[d.number];
-            const ex = excluded.has(d.number);
-            return (
-              <tr key={d.number} className={ex ? "row-skipped" : ""}>
-                <td><input type="checkbox" checked={!ex} onChange={() => toggle(d.number)} title="Include in the close batch" /></td>
-                <td className="mono"><IssueLink n={d.number} /> <span className="dup-dup-title">{d.title}</span></td>
-                <td className="muted small"><TrustedAuthorName author={d.author} trusted={d.trusted_author} fallback="" /></td>
-                <td><ReproChip grade={d.repro_grade} /></td>
-                <td>
-                  {res
-                    ? <span className={`chip chip-${chipTone(res.status)}`} title={res.detail}>{res.status}</span>
-                    : <button className="link-btn" disabled={ex || busy} onClick={() => close([d.number])}>close as {mode === "fixed" ? "fixed" : "dup"}</button>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      <textarea className="dup-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
-        placeholder={mode === "fixed"
-          ? `Cleared. The default “fixed by #${fixer}” note will be posted…`
-          : `Cleared. The default “duplicate of #${g.canonical}” note will be posted…`} />
-
-      <div className="dup-card-actions">
-        <div className="split-btn" ref={menuRef}>
-          <button className={`btn-primary sm ${!dryRun ? "btn-live" : ""}`} disabled={busy || targets.length === 0} onClick={() => close(targets)}>
-            {busy ? "Working…"
-              : mode === "fixed"
-                ? `${dryRun ? "" : "● "}Close ${targets.length} as fixed by #${fixer}${dryRun ? " (dry-run)" : ` as ${botLogin}`}`
-                : `${dryRun ? "" : "● "}Close ${targets.length} duplicate${targets.length === 1 ? "" : "s"}${dryRun ? " (dry-run)" : ` as ${botLogin}`}`}
-          </button>
-          {fixer != null && (
-            <>
-              <button className={`btn-primary sm split-btn-caret ${!dryRun ? "btn-live" : ""}`} disabled={busy}
-                      title="Choose how to close" onClick={() => setMenuOpen((o) => !o)}>▾</button>
-              {menuOpen && (
-                <div className="split-menu">
-                  <button className={mode === "dup" ? "on" : ""} onClick={() => pickMode("dup")}>
-                    Close as dup of #{g.canonical}</button>
-                  <button className={mode === "fixed" ? "on" : ""} onClick={() => pickMode("fixed")}>
-                    Close as fixed by #{fixer}</button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        <span className="muted small">{mode === "fixed"
-          ? `posts a “fixed by #${fixer}” comment + closes #${g.canonical} and ${dupTargets.length} dup${dupTargets.length === 1 ? "" : "s"} as completed (reversible)`
-          : `posts the “duplicate of #${g.canonical}” comment + closes each (reversible)`}</span>
-      </div>
-    </section>
-  );
-}
-
-// The likely-fixed review list: the fix scan sees a probable fix but without a
-// confirmed fixer, so each row is a judgement call — a row click opens the
-// issue flyout, whose action bar closes it.
-function LikelyFixedSection({ items }: { items: IssueLikelyFixedItem[] }) {
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const { openIssue } = useIssueFlyout();
-  if (items.length === 0) {
-    return <div className="callout">No likely-fixed issues to review.</div>;
-  }
-  return (
-    <table className="grid compact fixed-table">
-      <thead><tr><th>#</th><th>Issue</th><th>Pain</th></tr></thead>
-      <tbody>
-        {items.map((it) => (
-          <Fragment key={it.number}>
-            <tr className="rowlink" onClick={() => openIssue(it.number)}>
-              <td className="mono"><IssueLink n={it.number} /></td>
-              <td>
-                <button className="link-btn" onClick={(e) => {
-                  e.stopPropagation();
-                  setExpanded((s) => {
-                    const next = new Set(s);
-                    if (next.has(it.number)) next.delete(it.number); else next.add(it.number);
-                    return next;
-                  });
-                }} title={expanded.has(it.number) ? "Hide the fix scan's reasoning" : "Show the fix scan's reasoning"}>
-                  {expanded.has(it.number) ? "▾" : "▸"}</button>{" "}
-                {it.title}
-              </td>
-              <td className="mono small">{it.pain != null ? it.pain.toFixed(2) : "—"}</td>
-            </tr>
-            {expanded.has(it.number) && (
-              <tr className="fixed-row-detail">
-                <td></td>
-                <td colSpan={2}>
-                  {it.gist && <div style={{ whiteSpace: "pre-wrap" }}>{it.gist}</div>}
-                  {it.rationale && <div className="muted small" style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{it.rationale}</div>}
-                </td>
-              </tr>
-            )}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 type Disposition = IssueDisposition;
 const DISPOSITIONS: { key: Disposition; label: string }[] = [
   { key: "not-planned", label: "not planned" },
   { key: "completed", label: "completed" },
   { key: "fixed", label: "fixed" },
   { key: "dup", label: "duplicate" },
+  { key: "obsolete", label: "obsolete" },
 ];
 
 // The bulk close bar above the All-issues table: one shared disposition + comment,
@@ -333,16 +125,18 @@ const DISPOSITIONS: { key: Disposition; label: string }[] = [
 // canonical issue # (comment optional — a templated note is posted when empty), and
 // those attribute to the fixed/dup activity cards. With "each issue's own" checked,
 // each issue closes against its own row's fixer / canonical and one with none is
-// skipped. Close opens the confirm dialog, which runs it. Dry-run by default.
+// skipped. "obsolete" always posts each issue's own prepared note and skips an
+// issue find-fixed did not judge obsolete. Close opens the confirm dialog, which runs it. Dry-run by default.
 function IssueCloseBar({
-  selected, rows, onConfirm,
+  initial, selected, rows, onConfirm,
 }: {
+  initial: Disposition;
   selected: number[];
   rows: IssueRow[];
   onConfirm: (plan: IssueClosePlan) => void;
 }) {
   const { botLogin, dryRun } = useExec();
-  const [disposition, setDisposition] = useState<Disposition>("not-planned");
+  const [disposition, setDisposition] = useState<Disposition>(initial);
   const [comment, setComment] = useState("");
   const [fixedBy, setFixedBy] = useState("");
   const [canonical, setCanonical] = useState("");
@@ -352,20 +146,22 @@ function IssueCloseBar({
   const canonN = Number(canonical);
   const needsComment = disposition === "not-planned" || disposition === "completed";
   const takesRef = disposition === "fixed" || disposition === "dup";
-  const own = takesRef && perIssue ? perIssueRefs(rows, selected, disposition) : null;
+  const obsolete = disposition === "obsolete";
+  const own = obsolete || (takesRef && perIssue) ? perIssueRefs(rows, selected, disposition) : null;
   const ownCount = own ? selected.length - own.missing.length : 0;
   const refOk = own ? ownCount > 0
     : disposition === "fixed" ? fixerN > 0
     : disposition === "dup" ? canonN > 0
     : true;
   const canClose = selected.length > 0 && refOk && (!needsComment || comment.trim().length > 0);
-  const refWord = disposition === "fixed" ? "merged fixer PR" : "canonical issue";
+  const refWord = obsolete ? "verdict of obsolete" : disposition === "fixed" ? "merged fixer PR" : "canonical issue";
 
   const confirm = () => {
     const shared = disposition === "fixed" ? fixerN : disposition === "dup" ? canonN : null;
     onConfirm({
       disposition,
       comment: own ? "" : comment.trim(),
+      comments: obsolete ? obsoleteComments(rows) : undefined,
       refs: own ? own.refs : Object.fromEntries(shared === null ? [] : selected.map((n) => [n, shared])),
       skipped: own ? own.missing : [],
     });
@@ -401,12 +197,14 @@ function IssueCloseBar({
         {own && (
           <span className="muted small">
             {ownCount} of {selected.length} {ownCount === 1 ? "has" : "have"} a {refWord}
-            {own.missing.length > 0 && ` — ${own.missing.length} skipped`}
+            {own.missing.length > 0 && `, ${own.missing.length} skipped`}
           </span>
         )}
       </div>
       {own
-        ? <span className="muted small">each issue keeps its own default note</span>
+        ? <span className="muted small">{obsolete
+            ? "Each issue gets its own prepared note, shown before you confirm. To edit one, close that issue from its page"
+            : "each issue keeps its own default note"}</span>
         : <textarea className="dup-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)}
             placeholder={needsComment
               ? "Comment posted to each issue before it closes (required)…"
@@ -418,7 +216,8 @@ function IssueCloseBar({
           {`${dryRun ? "" : "● "}Close ${own ? ownCount : selected.length} issue${(own ? ownCount : selected.length) === 1 ? "" : "s"}${dryRun ? " (dry-run)" : ` as ${botLogin}`}…`}
         </button>
         <span className="muted small">
-          {own ? `closes ${disposition === "fixed" ? "“completed”, each fixed by its own PR" : "“duplicate”, each of its own canonical"} (reversible)`
+          {obsolete ? "closes “not planned” (reversible)"
+            : own ? `closes ${disposition === "fixed" ? "“completed”, each fixed by its own PR" : "“duplicate”, each of its own canonical"} (reversible)`
             : disposition === "fixed" ? `closes “completed”, fixed by #${fixedBy || "…"} (reversible)`
             : disposition === "dup" ? `closes “duplicate” of #${canonical || "…"} (reversible)`
             : `closes “${disposition === "completed" ? "completed" : "not planned"}” (reversible)`}
@@ -445,19 +244,6 @@ const FIX_FILTERS: { key: string; label: string }[] = [
   { key: "declined", label: "No fix" },
   { key: "any", label: "Any attempt" },
   { key: "none", label: "Never attempted" },
-];
-
-const DISP_FILTERS: { key: string; label: string }[] = [
-  { key: "", label: "all" },
-  { key: "link-pr", label: "link-pr" },
-  { key: "close-dup", label: "close-dup" },
-  { key: "close-fixed", label: "close-fixed" },
-  { key: "close-stale", label: "close-stale" },
-  { key: "request-changes", label: "request-changes" },
-  { key: "request-repro", label: "request-repro" },
-  { key: "needs-human", label: "needs-human" },
-  { key: "close-disputed", label: "close-disputed" },
-  { key: "none", label: "unanalyzed" },
 ];
 
 const STATE_FILTERS: { key: string; label: string }[] = [
@@ -530,12 +316,13 @@ const ISSUE_COLUMNS: IssueColumn[] = [
 ];
 
 function AllIssuesTable({
-  rows, total, page, q, sortKey, sortDir, loading, dispFilter, stateFilter, fixFilter, maintainerFilter, cameBackFilter,
+  rows, total, counts, page, q, sortKey, sortDir, loading, dispFilter, stateFilter, fixFilter, maintainerFilter, cameBackFilter,
   onPage, onSort, onDispFilter, onStateFilter, onFixFilter, onMaintainerFilter, onCameBackFilter, filterSpec, onFilterSpecChange,
   onClearFilters, search, deepReasons, selected, results, onToggle, onToggleAll, closeBar,
 }: {
   rows: IssueRow[];
   total: number;
+  counts: Record<string, number> | undefined;
   page: number;
   q: string;
   sortKey: IssueSortKey | "";
@@ -623,14 +410,16 @@ function AllIssuesTable({
       <div className="table-toolbar">
         <div className="segmented" title="Filter by GitHub open/closed state">
           {STATE_FILTERS.map((f) => (
-            <button key={f.key} className={stateFilter === f.key ? "on" : ""}
+            <button key={f.key} className={(dispFilter === "close-disputed" ? "closed" : stateFilter) === f.key ? "on" : ""}
+              disabled={dispFilter === "close-disputed"}
               onClick={() => onStateFilter(f.key)}>{f.label}</button>
           ))}
         </div>
         <div className="segmented" title="Filter by the issue pipeline's triage disposition">
-          {DISP_FILTERS.map((f) => (
-            <button key={f.key} className={dispFilter === f.key ? "on" : ""}
-              onClick={() => onDispFilter(f.key)}>{f.label}</button>
+          {shownDispFilters(counts, dispFilter).map((f) => (
+            <button key={f.key} className={dispFilter === f.key ? "on" : ""} title={f.hint}
+              onClick={() => onDispFilter(f.key)}>{f.label}
+              {counts && <span className="count">{counts[f.key] ?? 0}</span>}</button>
           ))}
         </div>
         <Select value={fixFilter} onChange={(next) => onFixFilter(next)}
@@ -724,21 +513,13 @@ function AllIssuesTable({
 export default function Issues() {
   const { botLogin } = useExec();
   const { meta: repoMeta } = useRepoMeta();
-  // ?dup=<cluster> deep-links to a duplicate-triage card: any load or in-app
-  // navigation carrying that param lands on the Close-out tab (where the card
-  // scrolls into view).
   const [sp, setSp] = useSearchParams();
-  const dupLinked = sp.get("dup") != null;
-  const [groups, setGroups] = useState<IssueDupGroup[]>([]);
-  const [likelyItems, setLikelyItems] = useState<IssueLikelyFixedItem[]>([]);
-  const [obsoleteItems, setObsoleteItems] = useState<IssueObsoleteItem[]>([]);
-  const [tab, setTab] = useState<"dups" | "all">(dupLinked ? "dups" : "all");
   const [q, setQ] = useState(ISSUE_TABLE_FIRST_PAGE.q);
   const [page, setPage] = useState(ISSUE_TABLE_FIRST_PAGE.page);
   const [sortKey, setSortKey] = useState<IssueSortKey | "">(ISSUE_TABLE_FIRST_PAGE.sortKey);
   const [sortDir, setSortDir] = useState<SortDir | "">(ISSUE_TABLE_FIRST_PAGE.sortDir);
-  // ?disposition=<key> (e.g. a Home issue card link) lands the All-issues
-  // table pre-filtered to that triage disposition ("none" = unanalyzed).
+  // ?disposition=<key> (e.g. a Home issue card link) lands the table
+  // pre-filtered to that triage disposition ("none" = unanalyzed).
   const dispParam = sp.get("disposition");
   const dispFromUrl = dispParam !== null && DISP_FILTERS.some((f) => f.key === dispParam)
     ? dispParam : ISSUE_TABLE_FIRST_PAGE.disposition;
@@ -768,14 +549,11 @@ export default function Issues() {
   // below reads it again.
   const [rows, setRows] = useState<IssueRow[]>(() => peekRead(tableRead)?.items ?? []);
   const [total, setTotal] = useState(() => peekRead(tableRead)?.total ?? 0);
+  const [counts, setCounts] = useState(() => peekRead(tableRead)?.disposition_counts);
   // Every matching issue, not just this page: Deep Search's candidates.
   const [matchIds, setMatchIds] = useState<number[]>(() => peekRead(tableRead)?.match_ids ?? []);
   const [err, setErr] = useState<string>();
   const [loadingIssues, setLoadingIssues] = useState(() => peekRead(tableRead) === undefined);
-  const [loadingDups, setLoadingDups] = useState(dupLinked);
-  const [dupsLoaded, setDupsLoaded] = useState(false);
-  const [loadingLikely, setLoadingLikely] = useState(dupLinked);
-  const [likelyLoaded, setLikelyLoaded] = useState(false);
   // Selection is scoped to the visible page: search/sort/page changes clear it
   // so a close can never hit an issue that has scrolled out of view.
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -797,6 +575,7 @@ export default function Issues() {
         if (!active) return;
         setRows(d.items);
         setTotal(d.total);
+        setCounts(d.disposition_counts);
         setMatchIds(d.match_ids);
         setLoadingIssues(false);
         // While the backend's PR snapshot is still cold-loading, the rows lack
@@ -824,7 +603,6 @@ export default function Issues() {
       setDispFilter(dispFromUrl);
       setFixFilter(fixFromUrl);
     }
-    if (sp.get("dup") == null) setTab("all");
   }
 
   const [prevMaintainerParam, setPrevMaintainerParam] = useState(maintainerFromUrl);
@@ -843,52 +621,9 @@ export default function Issues() {
       restart();
       setCameBackFilter(cameBackFromUrl);
     }
-    if (cameBackFromUrl) setTab("all");
   }
-
-  // An in-app navigation can add ?dup= while the page is already mounted
-  // (e.g. an issue flyout's cluster chip); a param change lands on the
-  // Close-out tab the same way an initial load does.
-  const dupParam = sp.get("dup");
-  const [prevDup, setPrevDup] = useState(dupParam);
-  if (dupParam !== prevDup) {
-    setPrevDup(dupParam);
-    if (dupParam != null) {
-      if (!dupsLoaded) setLoadingDups(true);
-      if (!likelyLoaded) setLoadingLikely(true);
-      setTab("dups");
-    }
-  }
-
-  useEffect(() => {
-    if (tab !== "dups" || dupsLoaded) return;
-    let active = true;
-    api.issueDuplicates().then((d) => {
-      if (!active) return;
-      setGroups(d.groups);
-      setDupsLoaded(true);
-    }).catch(() => {}).finally(() => {
-      if (active) setLoadingDups(false);
-    });
-    return () => { active = false; };
-  }, [tab, dupsLoaded]);
-
-  useEffect(() => {
-    if (tab !== "dups" || likelyLoaded) return;
-    let active = true;
-    api.issuesAlreadyFixed().then((d) => {
-      if (!active) return;
-      setLikelyItems(d.likely_fixed);
-      setObsoleteItems(d.obsolete);
-      setLikelyLoaded(true);
-    }).catch(() => {}).finally(() => {
-      if (active) setLoadingLikely(false);
-    });
-    return () => { active = false; };
-  }, [tab, likelyLoaded]);
 
   if (err) return <div className="error">Failed to load issues: {err}</div>;
-  const dupCount = groups.reduce((n, g) => n + g.dups.length, 0);
   const clickSort = (key: IssueSortKey) => {
     startOver();
     const next = cycleSort({ key: sortKey, dir: sortDir }, key, ISSUE_DESC_FIRST);
@@ -920,6 +655,7 @@ export default function Issues() {
     if (!loadingIssues && await deep.run(text, matchIds)) startOver();
   };
 
+  const selectable = rows.flatMap((r) => [r, ...(r.dup_rows ?? [])]);
   const toggleOne = (n: number) =>
     setSelected((s) => { const next = new Set(s); if (next.has(n)) next.delete(n); else next.add(n); return next; });
   const toggleAll = (nums: number[], checked: boolean) =>
@@ -935,103 +671,53 @@ export default function Issues() {
         <h1>🐛 Issues</h1>
         <p className="muted">
           GitHub issues from <code>{repoMeta?.repo ?? "the upstream repo"}</code>, clustered by the issue-triage pipeline and
-          cross-linked to the PRs that may fix them. Link duplicates to a canonical issue and close them as{" "}
-          {botLogin}. Each close is gated, logged and reversible.
+          cross-linked to the PRs that may fix them. Select issues to close them as {botLogin}. Each close is gated, logged and reversible.
         </p>
       </div>
 
       <SuggestedActions view="issues" />
 
-      <div className="board-controls">
-        <div className="segmented">
-          <button className={tab === "all" ? "on" : ""} onClick={() => setTab("all")}>
-            All issues <span className="count">{loadingIssues && total === 0 ? "…" : total}</span>
-          </button>
-          <button className={tab === "dups" ? "on" : ""} onClick={() => {
-            if (!dupsLoaded) setLoadingDups(true);
-            if (!likelyLoaded) setLoadingLikely(true);
-            setTab("dups");
-          }}>
-            Close-out <span className="count">{dupsLoaded ? groups.length : "..."}</span>
-          </button>
-        </div>
-      </div>
-
-      {tab === "dups" ? (
-        <>
-          <h2 className="closeout-head">Duplicate clusters
-            {dupsLoaded && !loadingDups && <span className="muted small"> — {dupCount} duplicate issues across {groups.length} canonical issues</span>}
-          </h2>
-          {dupsLoaded && dupParam != null && !groups.some((g) => String(g.cluster) === dupParam) && (
-            <div className="callout">
-              Cluster {dupParam} has no duplicate-triage card. Its members aren't curated duplicates
-              (a card needs a diagnosed canonical plus confirmed close-as-dup members).
-            </div>
-          )}
-          {loadingDups ? (
-            <SkeletonRows label="Loading duplicate triage…" />
-          ) : !dupsLoaded
-            ? <div className="callout">Duplicate triage has not loaded yet.</div>
-            : groups.length === 0
-            ? <div className="callout">No duplicate clusters found. The issue-triage pipeline hasn't surfaced any close-as-dup candidates.</div>
-            : <div className="dup-list">{groups.map((g) => <DupGroupCard key={g.canonical} g={g} />)}</div>}
-
-          <h2 className="closeout-head">Likely fixed
-            {likelyLoaded && !loadingLikely && <span className="muted small"> — {likelyItems.length} for human review</span>}
-          </h2>
-          {loadingLikely ? (
-            <SkeletonRows label="Loading the likely-fixed list…" />
-          ) : likelyLoaded ? <LikelyFixedSection items={likelyItems} /> : null}
-
-          <h2 className="closeout-head">No longer applies
-            {likelyLoaded && !loadingLikely && <span className="muted small"> — {obsoleteItems.length} for human review</span>}
-          </h2>
-          {loadingLikely ? (
-            <SkeletonRows label="Loading the obsolete reports…" />
-          ) : likelyLoaded ? <ObsoleteSection items={obsoleteItems} /> : null}
-        </>
-      ) : (
-        <AllIssuesTable
-          rows={rows}
-          total={total}
-          page={page}
-          q={q}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          loading={loadingIssues}
-          dispFilter={dispFilter}
-          stateFilter={stateFilter}
-          fixFilter={fixFilter}
-          maintainerFilter={maintainerFilter}
-          cameBackFilter={cameBackFilter}
-          onPage={(next) => { setLoadingIssues(true); setPage(next); setSelected(new Set()); setIssueResults({}); }}
-          onDispFilter={(d) => { restart(); setDispFilter(d); }}
-          onStateFilter={(s) => { restart(); setStateFilter(s); }}
-          onFixFilter={(f) => { restart(); setFixFilter(f); }}
-          onMaintainerFilter={(on) => { restart(); setMaintainerFilter(on); setFlagParams({ maintainer: on }); }}
-          onCameBackFilter={(on) => { restart(); setCameBackFilter(on); setFlagParams({ came_back: on }); }}
-          onSort={clickSort}
-          filterSpec={filterSpec}
-          onFilterSpecChange={changeFilterSpec}
-          onClearFilters={() => { restart(); setQ(""); setFilterSpec({}); }}
-          search={<>
-            <AgentSearchBar value={searchText} onTextChange={setSearchText} unit="issue" ask={askIssues}
-              placeholder="e.g. closed bugs filed by maintainers, repro A or B, waiting on the reporter, or describe what to look for"
-              onDeepSearch={runDeep} deepBusy={deep.busy} deepProgress={deep.progress} />
-            {deep.deep && <DeepSearchBanner deep={deep.deep} unit="issue" onClear={restart} />}
-          </>}
-          deepReasons={deep.reasons}
-          selected={selected}
-          results={issueResults}
-          onToggle={toggleOne}
-          onToggleAll={toggleAll}
-          closeBar={selected.size > 0 && (
-            <IssueCloseBar selected={[...selected]} rows={rows} onConfirm={setPendingClose} />
-          )}
-        />
-      )}
+      <AllIssuesTable
+        rows={rows}
+        total={total}
+        counts={counts}
+        page={page}
+        q={q}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        loading={loadingIssues}
+        dispFilter={dispFilter}
+        stateFilter={stateFilter}
+        fixFilter={fixFilter}
+        maintainerFilter={maintainerFilter}
+        cameBackFilter={cameBackFilter}
+        onPage={(next) => { setLoadingIssues(true); setPage(next); setSelected(new Set()); setIssueResults({}); }}
+        onDispFilter={(d) => { restart(); setDispFilter(d); }}
+        onStateFilter={(s) => { restart(); setStateFilter(s); }}
+        onFixFilter={(f) => { restart(); setFixFilter(f); }}
+        onMaintainerFilter={(on) => { restart(); setMaintainerFilter(on); setFlagParams({ maintainer: on }); }}
+        onCameBackFilter={(on) => { restart(); setCameBackFilter(on); setFlagParams({ came_back: on }); }}
+        onSort={clickSort}
+        filterSpec={filterSpec}
+        onFilterSpecChange={changeFilterSpec}
+        onClearFilters={() => { restart(); setQ(""); setFilterSpec({}); }}
+        search={<>
+          <AgentSearchBar value={searchText} onTextChange={setSearchText} unit="issue" ask={askIssues}
+            placeholder="e.g. closed bugs filed by maintainers, repro A or B, waiting on the reporter, or describe what to look for"
+            onDeepSearch={runDeep} deepBusy={deep.busy} deepProgress={deep.progress} />
+          {deep.deep && <DeepSearchBanner deep={deep.deep} unit="issue" onClear={restart} />}
+        </>}
+        deepReasons={deep.reasons}
+        selected={selected}
+        results={issueResults}
+        onToggle={toggleOne}
+        onToggleAll={toggleAll}
+        closeBar={selected.size > 0 && (
+          <IssueCloseBar initial={dispFilter === "close-stale" ? "obsolete" : "not-planned"} selected={[...selected]} rows={selectable} onConfirm={setPendingClose} />
+        )}
+      />
       {pendingClose && (
-        <IssueCloseConfirmDialog plan={pendingClose} selected={[...selected]} rows={rows}
+        <IssueCloseConfirmDialog plan={pendingClose} selected={[...selected]} rows={selectable}
           onResult={(n, res) => setIssueResults((r) => ({ ...r, [n]: res }))}
           onClose={() => setPendingClose(null)}
           onDone={() => setSelected(new Set())} />

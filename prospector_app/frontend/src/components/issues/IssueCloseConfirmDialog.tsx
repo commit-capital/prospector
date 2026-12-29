@@ -14,6 +14,10 @@ export interface IssueClosePlan {
   skipped: number[];
 }
 
+const MISSING: Partial<Record<IssueDisposition, string>> = {
+  fixed: "no merged fixer PR on its row", dup: "no canonical issue on its row", obsolete: "not judged obsolete",
+};
+
 const VERB: Record<IssueDisposition, string> = {
   "not-planned": "close as not planned",
   completed: "close as completed",
@@ -55,11 +59,10 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
     const items: IssueCloseItem[] = [];
     for (const n of selected) {
       if (skip.has(n)) {
-        record(n, { issue: n, action: "CLOSE_ISSUE", status: "skipped",
-          detail: `no ${disposition === "fixed" ? "merged fixer PR" : "canonical issue"} on its row` });
+        record(n, { issue: n, action: "CLOSE_ISSUE", status: "skipped", detail: MISSING[disposition] ?? "" });
       } else {
         items.push({
-          issue: n, action: "close", disposition, comment: comments?.[n] ?? comment,
+          issue: n, disposition, comment: comments?.[n] ?? comment,
           ...(disposition === "fixed" ? { fixed_by: refs[n] } : {}),
           ...(disposition === "dup" ? { canonical: refs[n] } : {}),
         });
@@ -89,11 +92,11 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
           return (
             <li key={n} className={res && chipTone(res.status) === "green" ? "bulk-target-done" : undefined}>
               <a href={r?.url} target="_blank" rel="noreferrer" className="num">#{n}</a> {r?.title}
-              {takesRef && (skip.has(n)
-                ? <span className="chip chip-muted sm">skipped</span>
-                : <span className="muted small">{refWord} #{refs[n]}</span>)}
+              {skip.has(n)
+                ? <span className="chip chip-muted sm" title={MISSING[disposition]}>skipped</span>
+                : takesRef && <span className="muted small">{refWord} #{refs[n]}</span>}
               {res && <BulkStatusChip result={res} />}
-              {comments && !res && <pre className="shared-comment">{comments[n] || "The default note will be posted."}</pre>}
+              {comments && !res && !skip.has(n) && <pre className="shared-comment">{comments[n] || "The default note will be posted."}</pre>}
             </li>
           );
         })}

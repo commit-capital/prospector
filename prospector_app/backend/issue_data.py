@@ -2,7 +2,7 @@
 
 The default Issues table uses a light snapshot with candidate PR arrays and
 mockup pages omitted (`issue_store.LIGHT_OMIT`), then hydrates only the visible
-page with full rows. Duplicate triage can opt into the full issue cache lazily. The first load starts from this machine's on-disk
+page with full rows. A linked-PR filter or sort opts into the full issue cache lazily. The first load starts from this machine's on-disk
 copy of the snapshot (`snapshot_cache`) and reads only what changed since it;
 the runs ledger starts from its own copy the same way.
 """

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, type IssueDetail, type IssueFixFollowup, type IssueFixTriage, type IssueFixRun, type IssuePR } from "../../api";
+import { api, type IssueDetail, type IssueFixFollowup, type IssueFixTriage, type IssueFixRun, type IssuePR, type ObsoleteEvidence } from "../../api";
 import { AnalyzeJobLink } from "../AnalyzeJobLink";
 import { Collapsible } from "../Collapsible";
 import { PRLink } from "../PRLink";
@@ -245,6 +245,33 @@ function IssueAnalysis({ d }: { d: IssueDetail }) {
   );
 }
 
+const EVIDENCE_ROWS: { key: keyof ObsoleteEvidence; label: string }[] = [
+  { key: "what_changed", label: "What changed" },
+  { key: "change_source", label: "Source" },
+  { key: "original_scenario", label: "Why the report no longer applies" },
+  { key: "replacement_check", label: "Replacement checked" },
+];
+
+/** What find-fixed found: why the issue is obsolete, or probably fixed. */
+function FindFixedNote({ d }: { d: IssueDetail }) {
+  const evidence = d.obsolete_evidence;
+  if (evidence) {
+    return (
+      <dl className="obsolete-evidence">
+        {EVIDENCE_ROWS.map(({ key, label }) => (
+          <div key={key}><dt className="muted small">{label}</dt><dd>{evidence[key]}</dd></div>
+        ))}
+      </dl>
+    );
+  }
+  return d.likely_fixed_why && (
+    <div className="issue-analysis">
+      <div className="analysis-label">Probably fixed already, not confirmed:</div>
+      <div className="issue-rationale">{d.likely_fixed_why}</div>
+    </div>
+  );
+}
+
 const GAP_LABEL: Record<NonNullable<IssueFixTriage["gaps"]>[number]["kind"], string> = {
   "several-asks": "Several asks", "no-repro": "Missing detail", unsettled: "Unsettled behavior",
 };
@@ -354,8 +381,8 @@ function suggestedAction(d: IssueDetail): string {
     case "link-pr": return "Keep open: a linked PR addresses it";
     case "needs-human": return "Needs your decision";
     case "close-disputed": return d.fix_closed?.disputed
-      ? `${d.fix_closed.disputed.by} disputes Prospector's close as ${d.fix_closed.kind}: reopen it or leave it closed`
-      : "Prospector's close is disputed";
+      ? `${d.fix_closed.disputed.by} replied after Prospector closed this as ${d.fix_closed.kind}: reopen it or leave it closed`
+      : "The author replied after Prospector closed this";
     default: return "Not yet analyzed";
   }
 }
@@ -382,6 +409,7 @@ export function IssueSummary({ d, onChanged }: { d: IssueDetail; onChanged: () =
         <FixPRs d={d} />
       </div>
       <IssueAnalysis d={d} />
+      <FindFixedNote d={d} />
       <ReportBar d={d} />
       <div className="summary-action">
         <div className="sug-headline"><span className="analysis-label">Suggested action:</span> <b>{suggestedAction(d)}</b></div>

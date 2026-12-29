@@ -1,4 +1,4 @@
-"""#192: the Issues projection over the issue store, the close-as-dup worklist,
+"""#192: the Issues projection over the issue store
 and the bot-gated issue-close path. The store is seeded in a temp dir; GitHub is
 never touched."""
 import pytest
@@ -94,9 +94,6 @@ def test_issue_rows_flag_trusted_authors(tmp_path, monkeypatch):
     assert rows[11]["trusted_author"] is True
     assert issues.get_issue(11)["trusted_author"] is True
 
-    groups = issues.duplicate_groups()
-    assert groups[0]["dups"][0]["trusted_author"] is True
-
 
 def test_query_issues_pages_and_trims_linked_prs(tmp_path, monkeypatch):
     """The paged rows trim linked PRs to 6, explicit matches sorting ahead of
@@ -127,8 +124,6 @@ def test_query_issues_collapse_dups_folds_members(tmp_path, monkeypatch):
     assert out["items"][0]["dup_rows"] == []
 
 
-
-
 def test_query_issues_numbers_overlay_and_match_ids(tmp_path, monkeypatch):
     _seed(tmp_path, monkeypatch)
     # Folded members follow their canonical, so deep search judges them too.
@@ -157,21 +152,6 @@ def test_query_issues_reports_pr_states_loaded(tmp_path, monkeypatch):
     out = issues.query_issues()
     assert out["pr_states_loading"] is False
     assert all(r["author_stats"] is not None for r in out["items"])
-
-
-def test_duplicate_groups_not_cached_while_pr_snapshot_loads(tmp_path, monkeypatch):
-    """A dup worklist built during the cold load (empty store states, chip
-    states resolved live) is served but never cached, so the first read after
-    the load hydrates in_store instead of replaying the unhydrated groups."""
-    _seed(tmp_path, monkeypatch)
-    loading = {"on": True}
-    monkeypatch.setattr(issues, "_store_pr_states",
-                        lambda: ({}, True) if loading["on"] else ({900: "open"}, False))
-    g = issues.duplicate_groups()[0]
-    assert [p["in_store"] for p in g["linked_prs"]] == [False]
-    loading["on"] = False
-    g = issues.duplicate_groups()[0]
-    assert [p["in_store"] for p in g["linked_prs"]] == [True]
 
 
 def test_query_issues_search_and_sort(tmp_path, monkeypatch):
@@ -313,65 +293,6 @@ def test_get_issue_includes_default_close_comments(tmp_path, monkeypatch):
     assert fixed_row["dup_comment"] is None
 
 
-def test_duplicate_groups(tmp_path, monkeypatch):
-    _seed(tmp_path, monkeypatch)
-    groups = issues.duplicate_groups()
-    assert len(groups) == 1
-    g = groups[0]
-    assert g["canonical"] == 10 and g["pain"] == 0.81
-    assert [d["number"] for d in g["dups"]] == [11]
-    assert g["linked_prs"][0]["pr"] == 900   # PRs cross-linked across cluster members
-    assert g["dup_comment"] == issues.dup_issue_comment(10)   # prefill note = the executor's template
-
-
-def test_duplicate_groups_unions_member_prs(tmp_path, monkeypatch):
-    """A fixing PR that matched a duplicate (not the canonical) still surfaces on the
-    group, deduped by PR number, explicit outranking subsystem for the same PR and
-    explicit matches leading the list, with each PR's real state resolved."""
-    st = _seed(tmp_path, monkeypatch)
-    # #10 (canonical) already carries PR 900 (subsystem, open, in-store); the dup #11
-    # carries the dup-only PR 950 plus an explicit match on the same 900.
-    monkeypatch.setattr(issues, "_live_pr_states", lambda nums: {950: "merged"})
-    st.edit_issue(11).set_links([
-        {"pr": 950, "title": "dup-only fix", "how": "subsystem"},
-        {"pr": 900, "title": "fix boot", "how": "explicit"},
-    ])
-    g = issues.duplicate_groups()[0]
-    linked = {p["pr"]: p for p in g["linked_prs"]}
-    assert set(linked) == {900, 950}                          # the dup's PR surfaces too
-    assert linked[900]["how"] == "explicit"                   # explicit outranks the subsystem match
-    assert [p["pr"] for p in g["linked_prs"]] == [900, 950]   # explicit 900 leads the merged tag-match 950
-    assert linked[900]["in_store"] is True and linked[900]["state"] == "open"   # in store → opens in-app
-    assert linked[950]["in_store"] is False and linked[950]["state"] == "merged"  # off-store, resolved live
-
-
-def test_duplicate_groups_in_store_open_pr_resolved_live(tmp_path, monkeypatch):
-    """An in-store fixer whose snapshot is still 'open' is re-resolved live, so a PR
-    that merged since the last ingest is labeled merged instead of being trusted as
-    open off the stale store row."""
-    _seed(tmp_path, monkeypatch)  # PR 900 is in the store as 'open'
-    seen = {}
-    def live(nums):
-        seen["nums"] = list(nums)
-        return {900: "merged"} if 900 in nums else {}
-    monkeypatch.setattr(issues, "_live_pr_states", live)
-    g = issues.duplicate_groups()[0]
-    linked = {p["pr"]: p for p in g["linked_prs"]}
-    assert 900 in seen["nums"]                      # stale-open in-store PR is sent to the live check
-    assert linked[900]["in_store"] is True
-    assert linked[900]["state"] == "merged"         # live merge overrides the stale-open snapshot
-
-
-def test_duplicate_groups_excludes_unconfirmed(tmp_path, monkeypatch):
-    """A cluster whose curation is not confirmed is not in the close worklist."""
-    st = _seed(tmp_path, monkeypatch)
-    cl = st.edit_issue_cluster(5)
-    cl.rec.pop("curation", None)            # unconfirm
-    st.save_issue_cluster(cl)
-    assert issues.duplicate_groups() == []
-
-
-
 def test_close_issue_dry_run(tmp_path, monkeypatch):
     _seed(tmp_path, monkeypatch)
     monkeypatch.setattr(executor.activity, "record", lambda *a, **k: None)
@@ -425,11 +346,10 @@ def test_close_issue_blocked_when_not_eligible(tmp_path, monkeypatch):
     assert "gate" in res["detail"].lower()
 
 
-
 def test_close_issue_closes_as_duplicate_and_reflects_closed_state(tmp_path, monkeypatch):
     """The dup close carries --duplicate-of, so GitHub records the
-    marked_as_duplicate link, and the store row is stamped closed at once, so the
-    dup worklist drops it without waiting for the next INGEST (#192)."""
+    marked_as_duplicate link, and the store row is stamped closed at once,
+    without waiting for the next INGEST (#192)."""
     monkeypatch.setattr("pipeline.bot_token.get", lambda: "tok")
     st = _seed(tmp_path, monkeypatch)
     monkeypatch.setattr(executor.activity, "record", lambda *a, **k: None)
@@ -448,8 +368,6 @@ def test_close_issue_closes_as_duplicate_and_reflects_closed_state(tmp_path, mon
             "--reason", "duplicate", "--duplicate-of", "10"] in calls
     # the store row now reads closed, read back through a fresh handle
     assert issue_store.IssueStore(tmp_path).load_issue(11).state == "closed"
-    # and the worklist no longer offers #11 — its cluster has no closeable dup left
-    assert issues.duplicate_groups() == []
 
 
 def test_close_issue_with_comment_reflects_closed_state(tmp_path, monkeypatch):
@@ -606,8 +524,6 @@ def test_close_issue_fixed_blocked_when_issue_already_closed(tmp_path, monkeypat
     assert res["status"] == "blocked" and "no action needed" in res["detail"]
 
 
-
-
 def test_bot_write_allows_issue_close_not_edit():
     safety_guard.assert_bot_write(["gh", "issue", "close", "11", "--repo", "x/y", "--reason", "not planned"])
     safety_guard.assert_bot_write(["gh", "issue", "close", "10", "--repo", "x/y", "--reason", "completed"])
@@ -645,17 +561,6 @@ def test_issue_ref_merged_outranks_open_explicit_in_sort(tmp_path, monkeypatch):
     assert [r["number"] for r in out["items"]] == [10, 11]
 
 
-def test_cluster_fixer_dedup_prefers_strongest_evidence(tmp_path, monkeypatch):
-    """When cluster members link the same PR as issue-ref and explicit, the
-    explicit link wins the dedup (it alone can drive close-as-fixed)."""
-    st = _seed(tmp_path, monkeypatch)
-    st.edit_issue(10).set_links([{"pr": 900, "title": "t", "how": "issue-ref"}])
-    st.edit_issue(11).set_links([{"pr": 900, "title": "t", "how": "explicit"}])
-    g = issues.duplicate_groups()[0]
-    linked = {p["pr"]: p for p in g["linked_prs"]}
-    assert linked[900]["how"] == "explicit"
-
-
 def test_row_carries_disposition_and_detail_has_analysis(tmp_path, monkeypatch):
     """Table rows expose the triage disposition; the detail row adds body,
     the full analysis section, and the cluster's curated label."""
@@ -687,6 +592,53 @@ def test_query_issues_disposition_filter_and_sort(tmp_path, monkeypatch):
     assert [r["number"] for r in out["items"]] == [12, 11, 10]  # link-pr, close-dup, unanalyzed last
 
 
+def test_disposition_counts_match_what_each_filter_returns(tmp_path, monkeypatch):
+    """Each count is its own filter's total under the other filters, with
+    folded duplicates counted once and closed disputes shown in any state."""
+    st = _seed(tmp_path, monkeypatch)
+    st.edit_issue(10).route_to("close-dup", "Twin.", canonical=10)
+    meta = {"title": "billing", "state": "open", "author": "ci", "updated_at": "T1"}
+    st.create_issue(12, meta).record_fix_scan("likely-fixed", rationale="Probably #900.")
+    st.create_issue(13, meta).record_fix_scan(
+        "obsolete", evidence={"what_changed": "w", "change_source": "s", "original_scenario": "o",
+                              "replacement_check": "r"}, explanation="HipChat sync was removed.")
+    st.create_issue(14, {**meta, "state": "closed"})
+    st.set_issue_section(14, "fix_public", {"closed": {
+        "kind": "external", "at": "T1", "disputed": {"at": "T1", "by": "ci", "reply": "no"}}})
+    out = issues.query_issues(state="open", collapse_dups=True)
+    counts = out["disposition_counts"]
+    assert {k: n for k, n in counts.items() if n} == {
+        "": 3, "close-dup": 1, "close-stale": 1, "close-disputed": 1, "likely-fixed": 1, "none": 1}
+    for key, n in counts.items():
+        assert issues.query_issues(state="open", collapse_dups=True, disposition=key)["total"] == n
+    assert issues.query_issues(state="open", author="ci")["disposition_counts"][""] == 2
+    overlay = issues.query_issues(state="open", collapse_dups=True, numbers=[12])
+    assert overlay["total"] == 1 and overlay["disposition_counts"] == counts
+
+
+def test_a_folded_duplicate_carries_its_own_linked_prs(tmp_path, monkeypatch):
+    st = _seed(tmp_path, monkeypatch)
+    st.edit_issue(11).set_links([{"pr": 900, "title": "fix boot", "how": "explicit"}])
+    row, = issues.query_issues(collapse_dups=True)["items"]
+    assert [[p["pr"] for p in m["linked_prs"]] for m in row["dup_rows"]] == [[900]]
+
+
+def test_an_obsolete_row_and_page_carry_what_a_close_needs(tmp_path, monkeypatch):
+    st = _seed(tmp_path, monkeypatch)
+    evidence = {"what_changed": "w", "change_source": "s", "original_scenario": "o",
+                "replacement_check": "r"}
+    st.edit_issue(10).record_fix_scan("obsolete", evidence=evidence,
+                                      explanation="HipChat sync was removed.")
+    st.edit_issue(11).record_fix_scan("likely-fixed", rationale="Probably #900.")
+    rows = {r["number"]: r for r in issues.query_issues()["items"]}
+    assert rows[10]["obsolete_comment"] == issues.stored_obsolete_comment(10)
+    assert rows[11]["obsolete_comment"] is None
+    assert issues.get_issue(10)["obsolete_evidence"] == evidence
+    assert issues.get_issue(11)["likely_fixed_why"] == "Probably #900."
+    st.edit_issue(11).set_meta({"title": "edited", "state": "open", "updated_at": "T9"})
+    assert issues.get_issue(11)["likely_fixed_why"] is None
+
+
 def test_fix_found_candidate_is_referenced_and_sorts_after_explicit(tmp_path, monkeypatch):
     """A detector-found fixer counts as reference-backed (it renders as a link,
     never in the same-subsystem count) and ranks between explicit and issue-ref."""
@@ -700,16 +652,6 @@ def test_fix_found_candidate_is_referenced_and_sorts_after_explicit(tmp_path, mo
     row = {r["number"]: r for r in issues.list_issues()[0]}[10]
     assert row["referenced_pr_count"] == 3
     assert [p["pr"] for p in row["linked_prs"]] == [904, 902, 903, 901]
-
-
-def test_dup_group_offers_fix_found_fixer(tmp_path, monkeypatch):
-    """A cluster whose only merged fixer is detector-found still gets the
-    close-as-fixed prefill (the gate accepts fix-found fixers)."""
-    st = _seed(tmp_path, monkeypatch)
-    st.edit_issue(10).set_links([{"pr": 950, "title": "found fix", "how": "fix-found"}])
-    monkeypatch.setattr(issues, "_live_pr_states", lambda nums: {950: "merged"})
-    g = next(g for g in issues.duplicate_groups() if g["cluster"] == 5)
-    assert g["fixed_comment"] is not None and "#950" in g["fixed_comment"]
 
 
 def test_row_links_a_pr_the_index_holds_and_the_issue_never_stored(tmp_path, monkeypatch):
@@ -792,34 +734,6 @@ def test_close_fixed_gate_still_refuses_a_subsystem_tag_match(tmp_path, monkeypa
     assert not ok and "not a fix candidate" in reason
 
 
-def test_dup_group_unions_index_links_across_cluster_members(tmp_path, monkeypatch):
-    """A PR the index links to a duplicate surfaces on the group beside one it
-    links to the canonical."""
-    st = _seed(tmp_path, monkeypatch)
-    st.edit_issue(10).set_links([])
-    monkeypatch.setattr(issues, "_store_pr_states", lambda: ({901: "open", 902: "open"}, False))
-    monkeypatch.setattr(issues, "_pr_links",
-                        lambda: {10: [_index_link(901)], 11: [_index_link(902)]})
-    g = issues.duplicate_groups()[0]
-    assert [p["pr"] for p in g["linked_prs"]] == [901, 902]
-
-
-def test_duplicate_groups_refresh_when_the_pr_snapshot_moves(tmp_path, monkeypatch):
-    """The worklist's links come from the PR index, so a PR that appears in a
-    later snapshot reaches the group with no issue-store write to move the
-    watermark."""
-    st = _seed(tmp_path, monkeypatch)
-    st.edit_issue(10).set_links([])
-    monkeypatch.setattr(issues, "_store_pr_states", lambda: ({901: "open", 902: "open"}, False))
-    monkeypatch.setattr(issues, "_pr_links", lambda: {10: [_index_link(901)]})
-    monkeypatch.setattr(issues.data, "generation", lambda: 1)
-    assert [p["pr"] for p in issues.duplicate_groups()[0]["linked_prs"]] == [901]
-    monkeypatch.setattr(issues, "_pr_links",
-                        lambda: {10: [_index_link(901), _index_link(902)]})
-    monkeypatch.setattr(issues.data, "generation", lambda: 2)
-    assert [p["pr"] for p in issues.duplicate_groups()[0]["linked_prs"]] == [901, 902]
-
-
 def test_a_github_fixer_the_pr_store_never_saw_counts_as_merged(tmp_path, monkeypatch):
     """A link's state is resolved once, so a GitHub closing reference naming a PR
     no ingest captured shows a merged chip and counts as a merged fixer."""
@@ -833,22 +747,6 @@ def test_a_github_fixer_the_pr_store_never_saw_counts_as_merged(tmp_path, monkey
     row = issues.get_issue(10)
     assert [(p["pr"], p["how"], p["state"]) for p in row["linked_prs"]] == [(901, "github", "merged")]
     assert row["referenced_merged_count"] == 1
-
-
-def test_dup_group_names_the_fixer_its_prefilled_comment_uses(tmp_path, monkeypatch):
-    """The card closes against the fixer the group names, so the button and the
-    prefilled note can never cite different PRs."""
-    st = _seed(tmp_path, monkeypatch)
-    st.edit_issue(10).apply_facts(
-        {"title": "crash on boot", "state": "open", "author": "al",
-         "updated_at": "2026-01-02T00:00:00Z"},
-        links=[], github=[{"pr": 901, "state": "merged", "draft": False}])
-    monkeypatch.setattr(issues, "_pr_links", lambda: {})
-    g = issues.duplicate_groups()[0]
-    assert g["fixed_by"] == 901
-    assert g["fixed_comment"] == issues.fixed_issue_comment(901)
-
-
 
 
 def test_row_carries_the_fix_scans_fixer_without_a_store_state(tmp_path, monkeypatch):

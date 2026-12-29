@@ -1342,39 +1342,12 @@ tr.row-done:hover > td { opacity: 1; }
 .action-cell > span, .action-cell > div, .action-cell > .exclude-btn { display: block; }
 .action-cell > .exclude-btn { display: block; width: fit-content; margin: 3px 0 0 auto; }
 
-/* Issues view — duplicate triage cards (#192) */
-.dup-list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
-.dup-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--panel);
-  scroll-margin-top: 70px; transition: border-color 0.4s, box-shadow 0.4s; }
-.dup-card-linked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
-.dup-permalink { background: none; border: none; cursor: pointer; padding: 0 2px; margin-left: 6px;
-  font-size: 12px; color: var(--muted); opacity: 0.6; vertical-align: baseline; }
-.dup-permalink:hover { opacity: 1; color: var(--accent); }
-.dup-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.dup-keep { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green);
-  font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; letter-spacing: 0.04em; }
-.dup-canon-title { font-weight: 600; }
-.dup-card-meta { display: flex; gap: 6px; align-items: center; }
-.dup-label { margin: 4px 0 2px; }
-.dup-prs { margin: 6px 0; }
-.dup-table { margin: 8px 0; }
-.dup-table th { font-weight: 500; }
-.dup-dup-title { color: var(--muted); font-family: inherit; }
-.dup-keep-off { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+/* Issues view — the bulk close bar's note and actions */
 .dup-comment { display: block; width: 100%; max-width: 640px; box-sizing: border-box; margin-top: 10px;
   font: inherit; font-size: 12px; line-height: 1.45; background: var(--panel2); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; resize: vertical; }
 .dup-comment:focus { outline: none; border-color: var(--accent); }
 .dup-card-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
-.split-btn { position: relative; display: inline-flex; align-items: stretch; }
-.split-btn-caret { margin-left: 1px; padding-left: 7px; padding-right: 7px; }
-.split-menu { position: absolute; bottom: 100%; left: 0; margin-bottom: 5px; z-index: 6; min-width: 220px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
-  box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
-.split-menu button { display: block; width: 100%; text-align: left; background: none; border: none;
-  padding: 8px 12px; cursor: pointer; color: var(--text); font: inherit; font-size: 12.5px; }
-.split-menu button:hover { background: var(--panel2); }
-.split-menu button.on { color: var(--accent); font-weight: 600; }
 .issue-prs { display: inline-flex; gap: 7px; flex-wrap: wrap; }
 .issues-table td { vertical-align: top; }
 .issues-table td.col-text { min-width: 28ch; }
@@ -1649,10 +1622,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .issue-close-bar-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .issue-ref-input { width: 11rem; }
 
-/* Close-out tab: section headers + the likely-fixed and obsolete reviews. */
-.closeout-head { font-size: 16px; margin: 26px 0 8px; }
-.closeout-head:first-of-type { margin-top: 14px; }
-.fixed-row-detail td { background: var(--panel); }
 .obsolete-evidence { display: grid; gap: 6px; margin: 8px 0 0; }
 .obsolete-evidence dd { margin: 0; }
 

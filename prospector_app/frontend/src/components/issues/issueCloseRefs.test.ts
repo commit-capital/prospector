@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { IssuePR, IssueRow } from "../../api";
-import { issueCanonical, issueFixer, perIssueRefs } from "./issueCloseRefs.ts";
+import { issueCanonical, issueFixer, obsoleteComments, perIssueRefs } from "./issueCloseRefs.ts";
 
 function row(n: number, extra: Partial<IssueRow> = {}): IssueRow {
   return {
@@ -52,6 +52,12 @@ test("perIssueRefs maps each selected issue to its own reference and lists the r
   const out = perIssueRefs(rows, [1, 2, 3, 9], "fixed");
   assert.deepEqual(out.refs, { 1: 10, 3: 30 });
   assert.deepEqual(out.missing, [2, 9]);
+});
+
+test("an obsolete close skips the issues not judged obsolete and posts each one's own note", () => {
+  const rows = [row(1, { disposition: "close-stale", obsolete_comment: "Sync was removed." }), row(2)];
+  assert.deepEqual(perIssueRefs(rows, [1, 2], "obsolete"), { refs: {}, missing: [2] });
+  assert.deepEqual(obsoleteComments(rows), { 1: "Sync was removed." });
 });
 
 test("perIssueRefs uses canonicals for a duplicate close", () => {

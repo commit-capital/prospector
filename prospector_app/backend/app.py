@@ -1299,8 +1299,8 @@ def list_issues():
 def issues_query(payload: dict = Body(default_factory=dict)):
     """Paginated Issue-table endpoint. Body: {q?, sort?, direction?, disposition?,
     state?, author?, pain?, repro_grade?, subsystem?, dups?, linked_prs?, labels?,
-    collapse_dups?, fix_status?, maintainer?, author_return?, numbers?, offset?, limit?}; disposition "none" selects unanalyzed
-    issues, state "open"/"closed" filters by lifecycle ("all"/absent returns
+    collapse_dups?, fix_status?, maintainer?, author_return?, numbers?, offset?, limit?}; disposition is one of
+    issues.DISPOSITION_FILTERS, state "open"/"closed" filters by lifecycle ("all"/absent returns
     both). See issues.query_issues for the per-field filter semantics."""
     return issues_mod.query_issues(
         q=payload.get("q") or "",
@@ -1344,20 +1344,6 @@ async def issues_deep_search(payload: dict = Body(...)):
         async for ev in deep_search.stream(deep_search.ISSUES, query, issues):
             yield {"event": ev.pop("type"), "data": json.dumps(ev)}
     return EventSourceResponse(gen())
-
-
-@app.get("/api/issues/duplicates")
-def issue_duplicates():
-    """The curated close-as-dup worklist, grouped by canonical issue, most painful
-    first — with each cluster's candidate PRs cross-linked."""
-    return {"groups": issues_mod.duplicate_groups()}
-
-
-@app.get("/api/issues/already-fixed")
-def issues_already_fixed():
-    """The find-fixed worklist: tier-1 close-fixed issues with a live-merged fixer
-    (ready to close), and tier-2 likely-fixed and obsolete issues for human review."""
-    return issues_mod.already_fixed()
 
 
 @app.get("/api/issues/features")

@@ -2,7 +2,7 @@
 
 A read-only projection over the issue store (issue_triage/store/): the migrated
 issues, their dedup clusters, pain, repro grades, and the issue<->PR links.
-Assembles the rows + the curated close-as-dup worklist the Issues view shows, and
+Assembles the rows the Issues view shows, and
 cross-links each issue to the PRs that may address it through
 issue_links.linked_prs over the stored links and an index of the app's PR
 snapshot.
@@ -68,18 +68,17 @@ def cached_runs() -> list[storekit.RunRecord]:
 
 
 def _sync_store_root() -> None:
-    global _synced_store_root, _dup_groups_cache
+    global _synced_store_root
     normalized = Path(STORE_ROOT) if STORE_ROOT is not None else None
     if normalized != _synced_store_root:
         issue_data.set_store_root(normalized)
-        _dup_groups_cache = None
         _synced_store_root = normalized
 
 
 def reflect_issue_state(n: int, state: str, state_reason: str | None = None) -> None:
     """Record our own issue state change and its reason into the shared issue store
-    and mark this app's snapshot stale, so the next read of the Issues view or
-    close-as-dup worklist reflects it. The issue-side analog of the PR executor's
+    and mark this app's snapshot stale, so the next read of the Issues view
+    reflects it. The issue-side analog of the PR executor's
     _reflect_state. A no-op when the issue has no store row."""
     try:
         rec = _store().edit_issue(int(n))
@@ -212,42 +211,6 @@ def _ordered_links(links: list[dict], *, limit: int | None = None) -> list[dict]
                                         c["pr"]))[:limit]
 
 
-def _cluster_linked_prs(members: list[int], issues: dict[int, Issue],
-                        store_states: dict[int, str],
-                        live_states: dict[int, str] | None = None) -> list[dict]:
-    """Union of linked PRs across every issue in the cluster, deduped by PR
-    number, each stamped with its real `state` (open/merged/closed) and `in_store`,
-    ordered by evidence kind (issue_links.HOW_RANK) and then most-resolved first.
-    A subsystem match landing on a duplicate (not the canonical) is the common
-    case, so a cluster's fixing PRs must be gathered across all members, not read
-    off the canonical alone. The strongest evidence kind wins when members link
-    the same PR differently."""
-    by_pr: dict[int, dict] = {}
-    for n in members:
-        iss = issues.get(n)
-        if not iss:
-            continue
-        for cand in _links_for(iss):
-            existing = by_pr.get(cand["pr"])
-            if existing is None or issue_links.how_rank(cand) < issue_links.how_rank(existing):
-                by_pr[cand["pr"]] = cand
-    terminal = {"merged", "closed"}
-    # A terminal store state (merged/closed) is authoritative and needs no live
-    # fetch; any other PR is resolved live, since a store snapshot marked 'open'
-    # can lag an upstream merge.
-    live = (live_states if live_states is not None
-            else _live_pr_states([pr for pr in by_pr if store_states.get(pr) not in terminal]))
-
-    def _state(cand: dict) -> str | None:
-        stored = store_states.get(cand["pr"])
-        if stored in terminal:
-            return stored
-        return live.get(cand["pr"]) or _link_state(cand, store_states)
-
-    return _ordered_links([{**cand, "in_store": pr in store_states, "state": _state(cand)}
-                           for pr, cand in by_pr.items()])
-
-
 def _age_days(created_at: str | None) -> int | None:
     at = storekit.parse_ts(created_at)
     return None if at is None else (datetime.now(timezone.utc) - at).days
@@ -303,6 +266,9 @@ def _row(iss: Issue, clusters_by_id: dict[int, IssueCluster], store_states: dict
         "referenced_merged_count": 0 if store_states is None else sum(
             1 for c in links
             if issue_links.referenced(c) and c.get("state") == "merged"),
+        "likely_fixed": iss.likely_fixed,
+        "obsolete_comment": (obsolete_issue_comment((iss.fix_scan or {})["explanation"])
+                             if iss.disposition == "close-stale" else None),
         "fix_status": fix[0] if fix else None,
         "fix_reason": fix[1] if fix else None,
         "fix_partial": fix_review.partial(iss) is not None,
@@ -363,8 +329,9 @@ def get_issue(n: int) -> dict | None:
     fixer, canon = i.fixed_by, i.canonical
     row["fixed_comment"] = fixed_issue_comment(int(fixer)) if fixer else None
     row["dup_comment"] = dup_issue_comment(int(canon)) if canon else None
-    row["obsolete_comment"] = (obsolete_issue_comment((i.fix_scan or {})["explanation"])
-                               if i.disposition == "close-stale" else None)
+    scan = i.fix_scan or {}
+    row["obsolete_evidence"] = scan["evidence"] if i.disposition == "close-stale" else None
+    row["likely_fixed_why"] = scan.get("rationale") if i.likely_fixed else None
     cl = clusters.get(i.cluster_id) if i.cluster_id else None
     row["cluster_label"] = (cl.curation or {}).get("label") if cl else None
     row["fix_request"] = i.fix_request
@@ -438,6 +405,9 @@ _REPRO_RANK = {"A": 5, "B": 4, "C": 3, "D": 2, "E": 1, "F": 0}
 # Most actionable first; unanalyzed issues have no rank and always sort last.
 _DISP_RANK = {"close-disputed": -1, "link-pr": 0, "close-dup": 1, "close-fixed": 2,
               "close-stale": 3, "request-changes": 4, "request-repro": 5, "needs-human": 6}
+# The table's disposition filters: every verdict, the fix scan's likely-fixed
+# (which an issue carries beside its verdict), and "none" for unanalyzed.
+DISPOSITION_FILTERS = (*_DISP_RANK, "likely-fixed", "none")
 _ISSUE_SORT_KEYS = {
     "number": lambda r: r["number"],
     "title": lambda r: (r["title"] or "").lower(),
@@ -467,6 +437,21 @@ def _sort_rows(rows: list[dict], sort: str | None, direction: str | None) -> Non
     rows[:] = present + missing
 
 
+def _in_disposition(r: dict, key: str, state: str | None) -> bool:
+    """Whether `r` is in GitHub state `state` and under the disposition filter
+    `key` ("" keeps every row). `close-disputed` ignores `state`, because only
+    closed issues carry it."""
+    if key != "close-disputed" and state not in (None, "", "all", r["state"]):
+        return False
+    if key == "likely-fixed":
+        return r["likely_fixed"]
+    return not key or (r["disposition"] or "none") == key
+
+
+def _folds(r: dict, present: set[int]) -> bool:
+    return r["is_dup"] and r["canonical"] in present
+
+
 def _collapse_dup_members(rows: list[dict]) -> list[dict]:
     """One row per dup group: each member row whose canonical row is also in
     the set folds under it as `dup_rows` (lowest number first). A member whose
@@ -475,7 +460,7 @@ def _collapse_dup_members(rows: list[dict]) -> list[dict]:
     folded: dict[int, list[dict]] = {}
     kept: list[dict] = []
     for r in rows:
-        if r["is_dup"] and r["canonical"] in present:
+        if _folds(r, present):
             folded.setdefault(r["canonical"], []).append(r)
         else:
             kept.append(r)
@@ -519,9 +504,9 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
     Sorting by linked PRs, or filtering by `linked_prs`, needs every issue's
     candidate links (sorting also needs store PR states, to rank merged fixers),
     so either builds from the full snapshot instead.
-    `disposition` filters to one triage disposition; "none" selects unanalyzed
-    issues. `state` filters by GitHub lifecycle state ("open"/"closed"); "all" or
-    None returns both. `collapse_dups` folds each dup group's members under
+    `disposition` is one of DISPOSITION_FILTERS, and `disposition_counts` is each
+    one's total under the other filters but `numbers` ("" for no disposition filter). `state`
+    filters by GitHub lifecycle state ("open"/"closed"); "all" or None returns both. `collapse_dups` folds each dup group's members under
     their canonical row, so a group counts and pages as one row. `author` is a case-insensitive starts-with match; `subsystem`
     and `labels` are case-insensitive substring matches (`labels` against any of
     the issue's labels); `repro_grade` accepts one value or a list (OR'd); `pain`,
@@ -546,10 +531,6 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
     sort_states = store_states if sort == "prs" else None
     rows = [_row(i, clusters, sort_states, link_limit=0, snapshot_loading=pr_states_loading)
             for i in issues.values()]
-    if disposition:
-        rows = [r for r in rows if (r["disposition"] or "none") == disposition]
-    if state and state != "all":
-        rows = [r for r in rows if r["state"] == state]
     if author:
         needle_author = author.strip().lower()
         if needle_author:
@@ -577,9 +558,6 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
         rows = [r for r in rows if r["maintainer"] == maintainer]
     if author_return:
         rows = [r for r in rows if r["author_return"] is not None]
-    if numbers is not None:
-        wanted_numbers = set(numbers)
-        rows = [r for r in rows if r["number"] in wanted_numbers]
     if labels:
         needle_label = labels.strip().lower()
         if needle_label:
@@ -593,161 +571,30 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
             or needle in (r["author"] or "").lower()
             or needle in (r["subsystem"] or "").lower()
         ]
+    counts: dict[str, int] = {}
+    for key in ("", *DISPOSITION_FILTERS):
+        under = [r for r in rows if _in_disposition(r, key, state)]
+        present = {r["number"] for r in under} if collapse_dups else set()
+        counts[key] = sum(not _folds(r, present) for r in under)
+    rows = [r for r in rows if _in_disposition(r, disposition or "", state)]
+    if numbers is not None:
+        wanted_numbers = set(numbers)
+        rows = [r for r in rows if r["number"] in wanted_numbers]
     if collapse_dups:
         rows = _collapse_dup_members(rows)
     _sort_rows(rows, sort, direction)
     total = len(rows)
     match_ids = [n for r in rows for n in (r["number"], *(d["number"] for d in r.get("dup_rows", [])))]
     page = rows[offset:offset + limit]
-    full = issue_data.load_full_issues([r["number"] for r in page])
-    hydrated = []
-    for r in page:
-        row = _hydrate(r, full.get(r["number"]), clusters, store_states, pr_states_loading)
-        if collapse_dups and row is not r:
-            row["dup_rows"] = r["dup_rows"]
-        hydrated.append(row)
+    full = issue_data.load_full_issues([m["number"] for r in page for m in (r, *r.get("dup_rows", []))])
+
+    def hydrate(r: dict) -> dict:
+        return _hydrate(r, full.get(r["number"]), clusters, store_states, pr_states_loading)
+
+    hydrated = [{**hydrate(r), "dup_rows": [hydrate(m) for m in r["dup_rows"]]} if collapse_dups
+                else hydrate(r) for r in page]
     return {"items": hydrated, "total": total, "offset": offset, "limit": limit,
-            "match_ids": match_ids, "pr_states_loading": pr_states_loading}
-
-
-_dup_groups_cache: tuple[tuple[str | None, str | None, int], list[dict]] | None = None
-
-
-def duplicate_groups() -> list[dict]:
-    """The curated close-as-dup worklist, grouped by canonical issue: each group is
-    a set of confirmed duplicate issues to close against one canonical, with the
-    linked PRs from every member cross-linked. Most painful first (#192).
-    The cache key carries the PR snapshot's generation beside the issue
-    watermarks, because a group's links and its fixer come from the PR index too.
-    While the PR snapshot is still cold-loading, every linked PR's state is
-    resolved live and `in_store` reads false; that result is served but never
-    cached, so the first read after the load hydrates from the store."""
-    global _dup_groups_cache
-    _sync_store_root()
-    key = (*issue_data.watermarks(), data.generation())
-    if _dup_groups_cache is not None and _dup_groups_cache[0] == key:
-        return _dup_groups_cache[1]
-    issues = issue_data.full_issues()
-    clusters = issue_data.clusters()
-    from issue_triage import issue_gates
-    store_states, pr_states_loading = _store_pr_states()
-    pending: list[tuple[IssueCluster, list[dict], Issue | None]] = []
-    for cl in clusters.values():
-        canon = cl.canonical
-        if canon is None:
-            continue
-        dups = []
-        for n in cl.members:
-            iss = issues.get(n)
-            if not iss or n == canon:
-                continue
-            ok, _ = issue_gates.close_dup_allowed(iss, cl)
-            if ok:
-                dups.append({"number": n, "title": iss.title, "author": iss.author,
-                             "trusted_author": iss.author in profile.active().trusted_authors,
-                             "repro_grade": iss.repro_grade,
-                             "url": f"https://github.com/{settings.repo()}/issues/{n}"})
-        if not dups:
-            continue
-        canon_iss = issues.get(canon)
-        pending.append((cl, dups, canon_iss))
-
-    terminal = {"merged", "closed"}
-    pr_numbers = {
-        cand["pr"]
-        for cl, _, _ in pending
-        for n in cl.members if issues.get(n)
-        for cand in _links_for(issues[n])
-        if store_states.get(cand["pr"]) not in terminal
-    }
-    live_states = _live_pr_states(sorted(pr_numbers))
-    groups: list[dict] = []
-    for cl, dups, canon_iss in pending:
-        canon = cl.canonical
-        linked = _cluster_linked_prs(cl.members, issues, store_states, live_states)
-        # The merged PR that fixes a cluster member — one of the kinds
-        # close_fixed_gate accepts — offered as the card's "close as fixed"
-        # fixer. `linked` is rank-sorted, so the strongest claim wins.
-        fixer = next((lp["pr"] for lp in linked
-                      if lp.get("how") in _FIXER_KINDS and lp.get("state") == "merged"), None)
-        groups.append({
-            "canonical": canon,
-            "canonical_title": canon_iss.title if canon_iss else None,
-            "canonical_url": f"https://github.com/{settings.repo()}/issues/{canon}",
-            "cluster": cl.id,
-            "label": (cl.curation or {}).get("label"),
-            "pain": cl.pain,
-            "subsystem": cl.subsystem,
-            "linked_prs": linked,
-            "dups": dups,
-            # The exact default notes the executor would post, so the card prefills
-            # the editable box with them rather than paraphrasing in a placeholder.
-            "dup_comment": dup_issue_comment(canon),
-            # The fixer the card closes against, beside the note naming it — one
-            # pick, so the button and the note cannot cite different PRs.
-            "fixed_by": fixer,
-            "fixed_comment": fixed_issue_comment(fixer) if fixer is not None else None,
-        })
-    groups = sorted(groups, key=lambda g: -(g.get("pain") or 0))
-    if not pr_states_loading:
-        _dup_groups_cache = (key, groups)
-    return groups
-
-
-def already_fixed() -> dict[str, list[dict]]:
-    """The find-fixed worklist. `fixed` = tier-1 open issues with a close-fixed
-    disposition, a current fix_scan, and a fixer that a live check shows merged —
-    each prefilled with the bot comment, pain-sorted. `likely_fixed` = tier-2 open
-    issues (fix_scan.status == "likely-fixed") for human review. `obsolete` = open
-    issues whose premise a product change removed (close-stale), with the evidence
-    and the prefilled comment. `not-fixed` issues appear in none."""
-    _sync_store_root()
-    issues = issue_data.full_issues()
-    clusters = issue_data.clusters()
-    from issue_triage.issue_freshness import is_current
-
-    def pain_of(iss: Issue) -> float:
-        cl = clusters.get(iss.cluster_id) if iss.cluster_id else None
-        return (cl.pain if cl else 0.0) or 0.0
-
-    fixed_candidates: list[tuple[int, int, dict]] = []
-    likely: list[dict] = []
-    obsolete: list[dict] = []
-    for n, iss in issues.items():
-        if iss.state != "open":
-            continue
-        scan = iss.fix_scan or {}
-        status = scan.get("status")
-        if status == "fixed" and iss.disposition == "close-fixed" \
-                and is_current(iss, "fix_scan") and iss.fixed_by is not None:
-            fixed_candidates.append((n, int(iss.fixed_by), scan))
-        elif status == "likely-fixed" and is_current(iss, "fix_scan"):
-            likely.append({"number": n, "title": iss.title,
-                           "gist": scan.get("gist"), "rationale": scan.get("rationale"),
-                           "pain": pain_of(iss),
-                           "url": f"https://github.com/{settings.repo()}/issues/{n}"})
-        elif iss.disposition == "close-stale":
-            obsolete.append({"number": n, "title": iss.title,
-                             "gist": scan.get("gist"), "rationale": scan.get("rationale"),
-                             "evidence": scan["evidence"], "pain": pain_of(iss),
-                             "comment": obsolete_issue_comment(scan["explanation"]),
-                             "url": f"https://github.com/{settings.repo()}/issues/{n}"})
-    fixer_states = _live_pr_states(sorted({pr for _, pr, _ in fixed_candidates}))
-    fixed: list[dict] = []
-    for n, pr, scan in fixed_candidates:
-        if fixer_states.get(pr) != "merged":
-            continue
-        iss = issues[n]
-        fixed.append({"number": n, "title": iss.title, "fixed_by": pr,
-                      "gist": scan.get("gist"), "rationale": scan.get("rationale"),
-                      "upstream_date": scan.get("upstream_date"),
-                      "pain": pain_of(iss),
-                      "comment": fixed_issue_comment(pr),
-                      "url": f"https://github.com/{settings.repo()}/issues/{n}",
-                      "fixer_url": f"https://github.com/{settings.repo()}/pull/{pr}"})
-    for lane in (fixed, likely, obsolete):
-        lane.sort(key=lambda g: -(g.get("pain") or 0))
-    return {"fixed": fixed, "likely_fixed": likely, "obsolete": obsolete}
+            "match_ids": match_ids, "disposition_counts": counts, "pr_states_loading": pr_states_loading}
 
 
 def _live_state(n: int) -> str | None:
@@ -762,7 +609,7 @@ def close_fixed_gate(n: int, fixed_by: int) -> tuple[bool, str]:
     `fixed_by` must claim to fix the issue or one of its cluster siblings — an
     explicit Fixes/Closes/Resolves reference, GitHub's own closing reference, or a
     detector-found (`fix-found`) fixer — read fresh through the same accessor the
-    card surfaces, so neither an arbitrary merged PR nor a mere subsystem tag-match
+    issue's row uses, so neither an arbitrary merged PR nor a mere subsystem tag-match
     can close an issue; and it must be currently merged, re-verified live at write
     time (the render-warmed cache entry is evicted first, never trusting a stored
     snapshot — the staleness that motivates this path). The issue's own state is

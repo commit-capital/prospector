@@ -207,6 +207,12 @@ class Issue:
         return self.rec.get("resolution")
 
     @property
+    def likely_fixed(self) -> bool:
+        """A current fix scan found a probable fix it could not confirm."""
+        return ((self.rec.get("fix_scan") or {}).get("status") == "likely-fixed"
+                and is_current(self, "fix_scan"))
+
+    @property
     def fix_scan(self) -> dict | None:
         """The find-fixed verdict, without its freshness bookkeeping."""
         sec = self.rec.get("fix_scan")

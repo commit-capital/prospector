@@ -52,6 +52,6 @@ iss = store.load_issue(n)           # title, body, author, comments, reactions_t
 
    For a split, create each sub-cluster with `store.create_issue_cluster`,
    `set_members`, and its own confirmed curation, then narrow the original.
-   An unconfirmed cluster stays out of the close worklist.
+   An unconfirmed cluster's duplicates fail the close-as-dup gate.
 
 Closing duplicates upstream is `/resolve-issue-cluster`.
