@@ -392,7 +392,7 @@ def build(inp: Inputs, now: datetime) -> Overview:
 def _issue_queue() -> list[dict]:
     from issue_triage import fix_review
     from issue_triage.issue_store import IssueStore
-    issues = IssueStore().issues_matching(("fix_request", "status"), ["queued", "running"])
+    issues = IssueStore().fix_queue(["queued", "running"])
     order = {n: i for i, n in enumerate(fix_review.queued_issues(issues))}
     out: list[dict] = []
     for n, issue in issues.items():

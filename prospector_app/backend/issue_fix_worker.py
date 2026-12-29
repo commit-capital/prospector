@@ -62,8 +62,8 @@ from issue_triage.issue_store import IssueStore
 from pipeline import (capacity, gates, headless_agent, prove, settings, storekit, verdict_log,
                       verify_driver)
 from pipeline.store import Store
-from prospector_app.backend import (data, lane_health, profile_gate, schema_gate, verify_worker, worker_log,
-                                    worker_loops)
+from prospector_app.backend import (data, issue_data, lane_health, profile_gate, schema_gate,
+                                    verify_worker, worker_log, worker_loops)
 
 LANE = "issue-fix"
 POLL_SECONDS = 20.0
@@ -271,10 +271,7 @@ def run_once(store: IssueStore) -> bool:
     """Claim and carry out one request. Whether to look again at once: one
     ran, or another slot or machine claimed the pick first."""
     host = settings.worker_id()
-    # Only the queued rows, filtered server-side: this runs every POLL_SECONDS
-    # on every worker, and reading the whole issue table each tick was most of
-    # the store's egress.
-    issues = store.issues_matching(("fix_request", "status"), ["queued"])
+    issues = store.fix_queue(["queued"])
     n = next_request(issues, host)
     if n is None:
         return False
@@ -314,7 +311,7 @@ def poll_replies(store: IssueStore) -> int:
     whose default is due, unless its `answer` has failed HUNT_MAX_ATTEMPTS
     times. Returns how many were queued."""
     queued = 0
-    for n, issue in store.fix_issues().items():
+    for n, issue in issue_data.current().items():
         run = issue.fix_run or {}
         question = run.get("question") or {}
         asked = question.get("asked") or {}
@@ -393,8 +390,6 @@ def triage(store: IssueStore, limit: int | None, *, trigger: str = "worker") -> 
     the question an `ask` carries (`public_loop.ask_triage`). The issues
     judged. A base this machine lacks leaves every issue untriaged; an agent
     outage propagates."""
-    from prospector_app.backend import issue_data
-
     if not _capacity_open():
         return []
     now = time.monotonic()
@@ -480,8 +475,6 @@ def screen_features(store: IssueStore, limit: int | None, *, trigger: str = "wor
     digest, each while the lane's AI capacity is open. The issues screened. A
     base this machine lacks leaves every request unscreened; an agent outage
     propagates."""
-    from prospector_app.backend import issue_data
-
     issues = issue_data.issues()
     pending = sorted(((i.raw.get("meta") or {}).get("created_at") or "", n)
                      for n, i in issues.items() if _screenable(i))
@@ -570,8 +563,6 @@ def fill(store: IssueStore, want: int) -> list[int]:
     (`fixability.scope_note`) ride as notes. The issues
     queued. Picks come from the app's issue snapshot; the day's count is read
     from the store, and each queue write re-checks the issue there."""
-    from prospector_app.backend import issue_data
-
     queued: list[int] = []
     issues = issue_data.issues()
     picks = [(fixability.hunt_key(i, maintainer=m), n, fixability.current(i) or {})
@@ -601,8 +592,8 @@ def _follow_up(store: IssueStore) -> None:
     AI capacity is open; its other steps run regardless. Then the requests a
     merged fix left are filed (`subissues.sweep`)."""
     with _metered():
-        followup.poll(store, may_route=_capacity_open)
-    subissues.sweep(store)
+        followup.poll(store, issue_data.current(), may_route=_capacity_open)
+    subissues.sweep(store, issue_data.current())
 
 
 def _answer_replies(store: IssueStore) -> None:
@@ -610,14 +601,20 @@ def _answer_replies(store: IssueStore) -> None:
     the lane's AI capacity is open; reading replies and report edits runs
     regardless."""
     with _metered():
-        public_loop.answer_replies(store, may_route=_capacity_open)
+        public_loop.answer_replies(store, issue_data.current(), may_route=_capacity_open)
+
+
+def _watch_closed(store: IssueStore) -> None:
+    close_out.watch(store, issue_data.current())
+
+
+def _sync(store: IssueStore) -> None:
+    public_loop.sync(store, issue_data.current())
 
 
 def _close_out(store: IssueStore) -> None:
     """`close_out.run` over the app's issue snapshot, its checks running only
     while the lane's AI capacity is open."""
-    from prospector_app.backend import issue_data
-
     with _metered():
         close_out.run(store, issue_data.issues(),
                       may_run=_capacity_open)
@@ -626,8 +623,6 @@ def _close_out(store: IssueStore) -> None:
 def _redirect(store: IssueStore) -> None:
     """`issue_redirect.run` over the app's issue snapshot, its reads running
     only while the lane's AI capacity is open."""
-    from prospector_app.backend import issue_data
-
     with _metered():
         issue_redirect.run(store, issue_data.issues(), may_run=_capacity_open)
 
@@ -639,8 +634,8 @@ def _every_ten_minutes(store: IssueStore) -> None:
     fixed, and redirect the issues the profile sends elsewhere; one step failing leaves the others to run, and an agent outage trips
     the lanes and ends the pass."""
     try:
-        for step in (_follow_up, public_loop.refresh, _answer_replies, close_out.watch,
-                     public_loop.sync, _close_out, _redirect):
+        for step in (_follow_up, public_loop.refresh, _answer_replies, _watch_closed,
+                     _sync, _close_out, _redirect):
             try:
                 step(store)
             except headless_agent.AgentUnavailable as e:
@@ -677,7 +672,7 @@ def _idle(store: IssueStore, slots: int) -> int:
     """The slots no request in flight or queued `solve` will fill; at or below
     zero when none is idle."""
     queued_solves = sum(
-        1 for i in store.issues_matching(("fix_request", "status"), ["queued"]).values()
+        1 for i in store.fix_queue(["queued"]).values()
         if (i.fix_request or {}).get("action") == "solve")
     return slots - len(in_flight()) - queued_solves
 

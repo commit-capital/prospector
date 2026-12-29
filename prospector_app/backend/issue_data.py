@@ -164,6 +164,12 @@ def issues() -> dict[int, Issue]:
     return _state.issues
 
 
+def current() -> dict[int, Issue]:
+    """`issues()` freshened first; a freshen that fails raises."""
+    _snapshot.refresh()
+    return _state.issues
+
+
 def clusters() -> dict[int, IssueCluster]:
     _snapshot.ensure()
     return _state.clusters

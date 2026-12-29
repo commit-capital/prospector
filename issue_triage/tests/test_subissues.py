@@ -46,60 +46,60 @@ def _record(store) -> dict:
 
 def test_a_merged_fix_files_each_other_request_once_crediting_the_author(store, filed):
     calls, _ = filed
-    assert subissues.sweep(store) == 1
+    assert subissues.sweep(store, store.all_issues()) == 1
     assert [c[1] for c in calls] == ["add a --verbose flag", "log the retry"]
     body = calls[0][2]
     assert "Split from #7, reported by `@nicky`" in body and "#40 fixed one" in body
     assert "log the retry" in body and public_comments.problems(body) == []
     rec = _record(store)
     assert rec["pr"] == 40 and sorted(r["number"] for r in rec["requests"].values()) == [101, 102]
-    assert subissues.sweep(store) == 0 and len(calls) == 2
+    assert subissues.sweep(store, store.all_issues()) == 0 and len(calls) == 2
 
 
 def test_a_re_triage_that_reorders_the_requests_files_none_twice(store, filed):
     calls, _ = filed
-    subissues.sweep(store)
+    subissues.sweep(store, store.all_issues())
     store.save_issue({**store.load_issue(7).raw, "fix_triage": {
         **TRIAGE, "requests": ["log the retry", "x should be 2", "add a --verbose flag"]}})
-    assert subissues.sweep(store) == 0 and len(calls) == 2
+    assert subissues.sweep(store, store.all_issues()) == 0 and len(calls) == 2
 
 
 def test_a_dry_run_notes_once_and_files_on_a_later_live_pass(store, filed, monkeypatch):
     calls, _ = filed
     monkeypatch.setenv("TRIAGE_ISSUE_SUBISSUES", "dry-run")
-    assert subissues.sweep(store) == 1 and subissues.sweep(store) == 0
+    assert subissues.sweep(store, store.all_issues()) == 1 and subissues.sweep(store, store.all_issues()) == 0
     thread = store.load_issue(7).fix_thread
     assert sum("would file" in e["text"] for e in thread) == 1 and calls == []
     monkeypatch.setenv("TRIAGE_ISSUE_SUBISSUES", "live")
-    assert subissues.sweep(store) == 1 and len(calls) == 2
+    assert subissues.sweep(store, store.all_issues()) == 1 and len(calls) == 2
 
 
 def test_a_community_issue_under_a_dry_run_scope_is_only_noted(store, filed, monkeypatch):
     calls, _ = filed
     monkeypatch.setenv("TRIAGE_ISSUE_FIX_PUBLIC_SCOPE", "all-dry-run")
-    assert subissues.sweep(store) == 1 and calls == []
+    assert subissues.sweep(store, store.all_issues()) == 1 and calls == []
 
 
 def test_a_failed_filing_is_tried_up_to_its_limit(store, filed):
     calls, status = filed
     status["next"] = "error"
     for _ in range(subissues.MAX_TRIES + 2):
-        subissues.sweep(store)
+        subissues.sweep(store, store.all_issues())
     assert len(calls) == 2 * subissues.MAX_TRIES
 
 
 def test_a_filing_left_unattached_is_never_filed_again(store, filed):
     calls, status = filed
     status["next"] = "unattached"
-    subissues.sweep(store)
-    assert subissues.sweep(store) == 0 and len(calls) == 2
+    subissues.sweep(store, store.all_issues())
+    assert subissues.sweep(store, store.all_issues()) == 0 and len(calls) == 2
 
 
 def test_a_request_that_would_close_or_ping_is_filed_inert(store, filed):
     calls, _ = filed
     store.save_issue({**store.load_issue(7).raw, "fix_triage": {
         **TRIAGE, "requests": ["x should be 2", "this fixes #9 for @someone"]}})
-    subissues.sweep(store)
+    subissues.sweep(store, store.all_issues())
     [(_, title, body)] = calls
     assert public_comments.problems(body) == [] and "fixes #9" not in title
 
@@ -115,7 +115,7 @@ def test_a_request_that_would_close_or_ping_is_filed_inert(store, filed):
 def test_only_a_merged_fix_of_a_community_report_with_requests_left_files(store, filed, over):
     calls, _ = filed
     store.save_issue({**store.load_issue(7).raw, **over})
-    assert subissues.sweep(store) == 0 and calls == []
+    assert subissues.sweep(store, store.all_issues()) == 0 and calls == []
 
 
 @pytest.mark.parametrize("env", [("TRIAGE_ISSUE_SUBISSUES", "off"),
@@ -124,4 +124,4 @@ def test_only_a_merged_fix_of_a_community_report_with_requests_left_files(store,
 def test_off_or_out_of_scope_files_nothing(store, filed, monkeypatch, env):
     calls, _ = filed
     monkeypatch.setenv(*env)
-    assert subissues.sweep(store) == 0 and calls == []
+    assert subissues.sweep(store, store.all_issues()) == 0 and calls == []

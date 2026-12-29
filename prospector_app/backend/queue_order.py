@@ -19,7 +19,7 @@ def top(kind: Kind, n: int) -> dict:
     if kind == "issue-fix":
         from issue_triage.issue_store import IssueStore
         store = IssueStore()
-        queued = store.issues_matching(("fix_request", "status"), ["queued"])
+        queued = store.fix_queue(["queued"])
         priority = _top_priority([i.fix_request for i in queued.values()]) + 1
         ok = store.prioritize_fix_request(n, priority)
     else:

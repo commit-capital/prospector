@@ -203,7 +203,7 @@ def test_a_poll_traces_the_failure_in_the_sandbox_and_revises(store, monkeypatch
         n: followup.CAUSED for n in names})
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
                                              "described_head": HEAD, "reruns": {HEAD: [4]}})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert traced == [[ROUTE_TEST]]
     assert fu["ci_attribution"] == {"head_sha": HEAD, "files": {ROUTE_TEST: followup.CAUSED}}
@@ -261,11 +261,11 @@ def test_a_dry_run_poll_notes_each_step_and_writes_nothing(store, monkeypatch):
     monkeypatch.setattr(followup, "read", lambda pr: _pr(views=[_greptile(reviewers.FAIL)]))
     monkeypatch.setattr(executor, "update_issue_fix_proposal",
                         lambda *a, **k: pytest.fail("wrote upstream"))
-    assert followup.poll(store, mode="dry-run") == 1
+    assert followup.poll(store, store.all_issues(), mode="dry-run") == 1
     issue = store.load_issue(7)
     assert issue.fix_followup["described_head"] == HEAD
     assert "Dry run: would describe" in issue.fix_thread[-1]["text"]
-    followup.poll(store, mode="dry-run")
+    followup.poll(store, store.all_issues(), mode="dry-run")
     issue = store.load_issue(7)
     assert "Dry run: would revise" in issue.fix_thread[-1]["text"]
     assert issue.fix_followup["state"] == "handed-back"
@@ -277,7 +277,7 @@ def test_a_live_poll_queues_a_follow_up_revision(store, monkeypatch):
     monkeypatch.setattr(followup, "read", lambda pr: _pr(views=[_greptile(reviewers.FAIL)]))
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
                                              "described_head": HEAD})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     req = store.load_issue(7).fix_request
     assert req["action"] == "send-back" and req["source"] == "followup"
     assert "guidance" not in req and "objected to the change" in req["notes"]
@@ -291,7 +291,7 @@ def test_a_hand_back_is_logged_with_the_reviewers_words(store, monkeypatch):
                         lambda pr: _pr(views=[_greptile(reviewers.FAIL, findings=[finding])]))
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching", "described_head": HEAD,
                                              "revisions": followup.MAX_REVISIONS})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     row = [r.raw for r in store.runs() if r.phase == "issue-fix:handback"][-1]
     out = row["outcome"]
     assert (row["issue"], row["pr"], out["lane"], out["stage"], out["by"], out["fault"]) \
@@ -383,8 +383,8 @@ def test_a_follow_up_revision_that_breaks_down_counts_once_as_a_fault(store, mon
                                              "described_head": HEAD})
     _run_follow_up(store)
     assert store.load_issue(7).fix_request["status"] == "failed"
-    followup.poll(store, mode="dry-run")
-    followup.poll(store, mode="dry-run")
+    followup.poll(store, store.all_issues(), mode="dry-run")
+    followup.poll(store, store.all_issues(), mode="dry-run")
     fu = store.load_issue(7).fix_followup
     assert fu["revisions"] == 1 and fu["revision_faults"] == 1
 
@@ -506,7 +506,7 @@ def test_a_live_poll_revises_on_a_maintainer_s_review(store, monkeypatch):
     monkeypatch.setattr(reply_router, "route", lambda context, rs: "retry")
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "ready", "head_sha": HEAD,
                                              "described_head": HEAD, "feedback_seen_at": ""})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     issue = store.load_issue(7)
     req = issue.fix_request
     assert (req["action"], req["source"], req["requested_by"]) == ("send-back", "followup",
@@ -524,8 +524,8 @@ def test_a_maintainer_s_approval_is_read_once_and_changes_nothing(store, monkeyp
     monkeypatch.setattr(reply_router, "route", lambda context, rs: routed.append(rs) or "none")
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "ready", "head_sha": HEAD,
                                              "described_head": HEAD, "feedback_seen_at": ""})
-    followup.poll(store, mode="live")
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     assert len(routed) == 1 and store.load_issue(7).fix_request is None
 
 
@@ -538,10 +538,10 @@ def test_feedback_waits_unread_while_the_ai_capacity_is_paused(store, monkeypatc
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "ready", "head_sha": HEAD,
                                              "described_head": HEAD, "feedback_seen_at": ""})
     for _ in range(followup.MAX_ROUTE_MISSES + 1):
-        followup.poll(store, mode="live", may_route=lambda: False)
+        followup.poll(store, store.all_issues(), mode="live", may_route=lambda: False)
     fu = store.load_issue(7).fix_followup
     assert routed == [] and not fu.get("feedback_misses") and fu["feedback_seen_at"] == ""
-    followup.poll(store, mode="live", may_route=lambda: True)
+    followup.poll(store, store.all_issues(), mode="live", may_route=lambda: True)
     assert len(routed) == 1
 
 
@@ -552,7 +552,7 @@ def test_a_new_head_after_a_ready_reads_as_watching_until_judged_again(store, mo
     store.edit_issue(7).record_fix_followup({
         "pr": 9, "state": "ready", "head_sha": HEAD, "described_head": "b" * 40,
         "judged": {"head_sha": HEAD, "reason": "green"}})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["state"] == "watching" and fu["head_sha"] == "b" * 40
 
@@ -561,7 +561,7 @@ def test_a_ready_records_the_head_and_reason_it_was_judged_at(store, monkeypatch
     monkeypatch.setattr(followup, "read", lambda pr: _pr())
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
                                              "described_head": HEAD})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["state"] == "ready" and fu["judged"]["head_sha"] == HEAD
 
@@ -576,7 +576,7 @@ def test_a_maintainer_revision_that_did_not_land_hands_the_pull_request_back(sto
     store.edit_issue(7).record_fix_request({
         "action": "send-back", "status": "done", "source": "followup",
         "reason": "The revision ended no-fix: nothing to change; #9 is unchanged"})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["state"] == "handed-back" and "did not land" in fu["judged"]["reason"]
     assert fu["judged"]["by"] == followup.MAINTAINER
@@ -590,7 +590,7 @@ def test_a_follow_up_that_predates_feedback_routing_starts_from_now(store, monke
     monkeypatch.setattr(reply_router, "route", lambda context, rs: pytest.fail("routed"))
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching", "head_sha": HEAD,
                                              "described_head": HEAD})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     assert store.load_issue(7).fix_followup["feedback_seen_at"]
 
 
@@ -603,13 +603,13 @@ def test_a_poll_records_how_the_pull_request_ended_and_stops_reading_it(store, m
     monkeypatch.setattr(followup, "read", lambda pr: _pr(state=ended))
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
                                              "described_head": HEAD})
-    assert followup.poll(store, mode="live") == 1
+    assert followup.poll(store, store.all_issues(), mode="live") == 1
     issue = store.load_issue(7)
     assert issue.fix_followup["state"] == "done" and issue.fix_followup["closed_as"] == ended
     assert issue.fix_thread[-1]["text"] == note
     assert fix_review.fix_status(issue)[0] == status
     monkeypatch.setattr(followup, "read", lambda pr: pytest.fail("read a finished proposal"))
-    assert followup.poll(store, mode="live") == 0
+    assert followup.poll(store, store.all_issues(), mode="live") == 0
 
 
 def test_a_finished_follow_up_that_never_said_how_is_read_once_more(store, monkeypatch):
@@ -618,8 +618,8 @@ def test_a_finished_follow_up_that_never_said_how_is_read_once_more(store, monke
     notes = len(store.load_issue(7).fix_thread)
     reads = []
     monkeypatch.setattr(followup, "read", lambda pr: reads.append(pr) or _pr(state="closed"))
-    followup.poll(store, mode="live")
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     issue = store.load_issue(7)
     assert reads == [9] and issue.fix_followup["closed_as"] == "closed"
     assert len(issue.fix_thread) == notes
@@ -631,7 +631,7 @@ def test_a_new_proposal_is_followed_past_an_earlier_one_s_finished_record(store,
                                              "described_head": HEAD,
                                              "revisions": followup.MAX_REVISIONS})
     monkeypatch.setattr(followup, "read", lambda pr: _pr())
-    followup.poll(store, mode="dry-run")
+    followup.poll(store, store.all_issues(), mode="dry-run")
     fu = store.load_issue(7).fix_followup
     assert fu["pr"] == 9 and fu["state"] == "watching" and fu["step"] == "describe"
     assert "closed_as" not in fu and "revisions" not in fu
@@ -673,13 +673,13 @@ def late(store, monkeypatch):
 
 
 def test_a_live_poll_queues_one_judgment_per_new_rival(store, late):
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     issue = store.load_issue(7)
     req = issue.fix_request
     assert (req["action"], req["source"], req["rivals"]) == ("send-back", "followup", [12])
     assert issue.fix_followup["rivals_seen"] == [12, 13]
     store.edit_issue(7).record_fix_request({**req, "status": "done"})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     assert late[-1] == {9, 12, 13}
     assert store.load_issue(7).fix_request["status"] == "done"
 
@@ -715,7 +715,7 @@ def test_re_describing_an_approved_hand_back_keeps_it_handed_back(store, monkeyp
     store.edit_issue(7).record_fix_followup({
         "pr": 9, "state": "handed-back", "head_sha": HEAD, "described_head": "",
         "judged": judged, "approved": {"by": "op", "judged": judged, "partial": True}})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert calls and calls[0]["push"] is False
     assert fu["state"] == "handed-back" and fu["described_head"] == HEAD
@@ -727,7 +727,7 @@ def test_a_hand_back_records_whether_ci_outside_the_change_caused_it(store, monk
     store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
                                              "described_head": HEAD,
                                              "revisions": followup.MAX_REVISIONS})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["state"] == "handed-back" and fu["judged"]["outside"] is False
 
@@ -787,7 +787,7 @@ def test_a_hand_back_for_something_new_ends_the_approval_for_good(store, monkeyp
         "pr": 9, "state": "watching", "described_head": HEAD,
         "revisions": followup.MAX_REVISIONS,
         "approved": {"by": "op", "judged": {"reason": "old"}, "partial": True}})
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["state"] == "handed-back" and "approved" not in fu
     store.edit_issue(7).record_fix_followup({**fu, "state": "watching"})
@@ -805,7 +805,7 @@ def test_an_approval_made_while_a_sweep_runs_survives_its_write(store, monkeypat
         return _pr(views=[_greptile(reviewers.FAIL)])
 
     monkeypatch.setattr(followup, "read", read)
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     fu = store.load_issue(7).fix_followup
     assert fu["approved"]["by"] == "op" and fu["described_head"] == ""
 
@@ -823,5 +823,5 @@ def test_an_approval_withdrawn_while_a_sweep_runs_stays_withdrawn(store, monkeyp
         return _pr(views=[_greptile(reviewers.FAIL)])
 
     monkeypatch.setattr(followup, "read", read)
-    followup.poll(store, mode="live")
+    followup.poll(store, store.all_issues(), mode="live")
     assert "approved" not in store.load_issue(7).fix_followup

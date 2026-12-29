@@ -232,14 +232,14 @@ def run(store: IssueStore, issues: dict[int, Issue], *, may_run: Callable[[], bo
     return acted
 
 
-def watch(store: IssueStore) -> int:
-    """Read the replies on each issue Prospector closed since it was last
+def watch(store: IssueStore, issues: dict[int, Issue]) -> int:
+    """Read the replies on each of `issues` Prospector closed since it was last
     updated: the author's marks the close `disputed`, and a reopened issue
     is noted. How many issues it acted on."""
     if settings.issue_fix_public() == "off" and settings.issue_redirect() == "off":
         return 0
     acted = 0
-    for issue in store.fix_issues().values():
+    for issue in issues.values():
         closed = issue.fix_public.get("closed")
         if (not closed or closed.get("disputed") or closed.get("reopened")
                 or (closed.get("replies_read_at") or "") >= (issue.updated_at or "~")):

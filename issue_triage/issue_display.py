@@ -283,7 +283,7 @@ def main() -> int:
     if args.stories:
         from issue_triage import fix_review
         waiting = args.issue or sorted(
-            (n for n, i in store.fix_issues().items()
+            (n for n, i in store.all_issues(omit_candidates=True).items()
              if i.state == "open" and (fix_review.fix_status(i) or ("",))[0] in ("review", "question")),
             reverse=True)
         waiting = waiting[: args.limit] if args.limit else waiting
