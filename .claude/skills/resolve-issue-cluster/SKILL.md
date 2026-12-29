@@ -8,8 +8,8 @@ description: Execute a curated issue cluster's close-as-dup actions upstream via
 Close a curated cluster's duplicates upstream. The only write is close-as-dup,
 and it runs through the app executor as `TRIAGE_BOT_LOGIN`, gated and logged.
 
-**Where**: the app's Issues tab lists confirmed duplicate groups
-(`/api/issues/duplicates`). Closing one calls
+**Where**: the app's Issues tab, filtered to `close-dup`. Closing one from its
+page calls
 `POST /api/execute/issue/<n>/close-dup` → `executor.close_issue`, which comments
 with the canonical and closes the issue as a duplicate. Reopening reverses it.
 

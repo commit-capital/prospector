@@ -92,31 +92,8 @@ def test_merges_run_one_at_a_time_in_order(monkeypatch):
     assert peak[0] == 1
 
 
-def _issue_item(n: int, action: str, **kw) -> models.IssueBulkCloseItem:
-    return models.IssueBulkCloseItem(issue=n, action=action, **kw)
-
-
-def test_each_issue_close_takes_its_own_endpoints_executor_path(monkeypatch):
-    seen: dict[int, tuple[str, object]] = {}
-    def fake(name):
-        def run(n, body, *, dry_run):
-            seen[n] = (name, body)
-            return {"issue": n, "status": "dry-run"}
-        return run
-    monkeypatch.setattr(executor, "close_issue", fake("dup"))
-    monkeypatch.setattr(executor, "close_issue_fixed", fake("fixed"))
-    monkeypatch.setattr(executor, "close_issue_with_comment", fake("operator"))
-
-    _drain(bulk.run_issue_closes([
-        _issue_item(1, "close-dup", canonical=9),
-        _issue_item(2, "close-fixed", fixed_by=50),
-        _issue_item(3, "close", disposition="fixed", fixed_by=51, comment="done"),
-    ]))
-
-    assert seen[1] == ("dup", models.IssueCloseDupBody(canonical=9))
-    assert seen[2] == ("fixed", models.IssueCloseFixedBody(fixed_by=50))
-    assert seen[3] == ("operator", models.IssueCloseBody(
-        disposition="fixed", fixed_by=51, comment="done"))
+def _issue_item(n: int, **kw) -> models.IssueBulkCloseItem:
+    return models.IssueBulkCloseItem(issue=n, **kw)
 
 
 def test_issue_closes_overlap_up_to_the_width_and_survive_a_failure(monkeypatch):
@@ -130,7 +107,7 @@ def test_issue_closes_overlap_up_to_the_width_and_survive_a_failure(monkeypatch)
     monkeypatch.setattr(executor, "close_issue_with_comment", fake)
 
     evs = _drain(bulk.run_issue_closes(
-        [_issue_item(n, "close", comment="x") for n in range(1, 11)], dry_run=False))
+        [_issue_item(n, comment="x") for n in range(1, 11)], dry_run=False))
 
     results = {json.loads(e["data"])["issue"]: json.loads(e["data"])["status"]
                for e in evs if e["event"] == "result"}
@@ -155,12 +132,12 @@ def test_issue_close_route_defaults_to_dry_run(monkeypatch):
     assert runs == [True]
 
 
-def test_a_close_fixed_item_without_a_fixer_is_refused():
+def test_an_item_with_an_unknown_field_is_refused():
     from fastapi.testclient import TestClient
     from prospector_app.backend import app as appmod
 
     r = TestClient(appmod.app).post("/api/execute/issues/close",
-                                    json={"items": [{"issue": 1, "action": "close-fixed"}]})
+                                    json={"items": [{"issue": 1, "action": "close-fixed", "comment": "x"}]})
 
     assert r.status_code == 422
 

@@ -123,29 +123,14 @@ async def run_issue_closes(items: list[models.IssueBulkCloseItem], *,
 
     async def one(item: models.IssueBulkCloseItem) -> dict[str, Any]:
         try:
-            return await asyncio.to_thread(_close_issue, item, dry_run=dry_run)
+            return await asyncio.to_thread(executor.close_issue_with_comment, item.issue, item,
+                                           dry_run=dry_run)
         except Exception as e:  # one issue's failure never aborts the batch
-            return {"issue": item.issue, "action": item.action, "status": "error",
+            return {"issue": item.issue, "action": "CLOSE_ISSUE", "status": "error",
                     "detail": str(e)[:200]}
 
     async for ev in _stream([lambda i=i: one(i) for i in items], width=_CLOSE_WIDTH):
         yield ev
-
-
-def _close_issue(item: models.IssueBulkCloseItem, *, dry_run: bool) -> dict[str, Any]:
-    n, comment = item.issue, item.comment or None
-    if item.action == "close-dup":
-        return executor.close_issue(
-            n, models.IssueCloseDupBody(canonical=item.canonical, comment=comment),
-            dry_run=dry_run)
-    if item.action == "close-fixed":
-        assert item.fixed_by is not None  # IssueBulkCloseItem requires it
-        return executor.close_issue_fixed(
-            n, models.IssueCloseFixedBody(fixed_by=item.fixed_by, comment=comment),
-            dry_run=dry_run)
-    return executor.close_issue_with_comment(n, models.IssueCloseBody(
-        disposition=item.disposition, comment=item.comment,
-        fixed_by=item.fixed_by, canonical=item.canonical), dry_run=dry_run)
 
 
 async def _stream(work: list[Callable[[], Awaitable[dict[str, Any]]]], *, width: int,

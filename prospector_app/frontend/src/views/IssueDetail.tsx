@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
 import { api, type IssueDetail } from "../api";
 import { TrustedAuthorName } from "../components/TrustedAuthor";
 import { IssueSummary } from "../components/issues/IssueSummary";
@@ -34,9 +33,8 @@ export function IssueDetailContent({ issue }: { issue: number }) {
           {d.pain != null && <span className="chip chip-purple sm" title="Cluster pain rank (higher = more impactful)">pain {d.pain.toFixed(2)}</span>}
           {d.subsystem && <span className="chip chip-muted sm">{d.subsystem}</span>}
           {d.cluster != null && (
-            <Link className="chip chip-blue" to={`/issues?dup=${d.cluster}`}
-                  title="This issue's dedup cluster. Opens the Close-out tab (the card appears once the cluster is curated as duplicates)">
-              cluster {d.cluster}</Link>
+            <span className="chip chip-blue" title={d.cluster_label ?? "The group of similar issues this one belongs to"}>
+              cluster {d.cluster}</span>
           )}
           <a className="chip chip-muted" href={d.url} target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>

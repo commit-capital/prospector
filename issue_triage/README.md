@@ -73,8 +73,7 @@ uv run python issue_triage/issue_views.py                 # regenerate ISSUE-STA
 ```
 
 The app's Issues tab is a read-only projection over this store
-(`prospector_app/backend/issues.py`); the close-as-dup worklist is the confirmed
-duplicates, most painful first.
+(`prospector_app/backend/issues.py`).
 
 ## Issue-fix lane
 

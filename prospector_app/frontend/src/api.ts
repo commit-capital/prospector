@@ -1516,6 +1516,8 @@ export interface IssueRow {
   linked_pr_count: number;
   referenced_pr_count: number;
   referenced_merged_count: number;
+  /** The note closing it as obsolete posts, while the issue reads obsolete. */
+  obsolete_comment?: string | null;
   /** The author is a gates.priority_author, whose issues the fix worker takes first. */
   maintainer?: boolean;
   /** Whose move the issue's fix attempt waits on (issue_triage/fix_review.py). */
@@ -1862,7 +1864,7 @@ export interface IssueFilterSpec {
 export interface IssueSearchSpec extends IssueFilterSpec {
   q?: string;
   state?: "open" | "closed" | "all";
-  disposition?: IssueTriageDisposition | "none";
+  disposition?: IssueTriageDisposition | "likely-fixed" | "none";
   fix_status?: string;
   maintainer?: boolean;
   author_return?: boolean;
@@ -1918,6 +1920,12 @@ export interface FeatureRequestItem {
   has_mockup: boolean;
   screened_at: string | null;
 }
+export interface ObsoleteEvidence {
+  what_changed: string;
+  change_source: string;
+  original_scenario: string;
+  replacement_check: string;
+}
 export interface IssueDetail extends IssueRow {
   feature_screen: FeatureScreen | null;
   feature_decision: FeatureDecision | null;
@@ -1933,7 +1941,10 @@ export interface IssueDetail extends IssueRow {
   analysis: IssueAnalysis | null;
   fixed_comment: string | null;
   dup_comment: string | null;
-  obsolete_comment: string | null;
+  /** What find-fixed found, while the issue reads obsolete. */
+  obsolete_evidence: ObsoleteEvidence | null;
+  /** Why find-fixed thinks the issue is probably fixed, while that verdict is current. */
+  likely_fixed_why: string | null;
   cluster_label: string | null;
   fix_request?: IssueFixRequest | null;
   /** Whether an operator's action takes the queued request's place (fix_review.replaceable). */
@@ -1955,7 +1966,7 @@ export interface IssueDetail extends IssueRow {
   /** The fixability triage against the report bar (issue_triage/fixability.py). */
   fix_triage?: IssueFixTriage | null;
   /** Prospector's unattended close (issue_triage/close_out.py), with the
-   *  author's reply once they disputed it. */
+   *  first reply since. */
   fix_closed?: IssueFixClosed | null;
 }
 export interface IssueFixClosed {
@@ -1994,11 +2005,13 @@ export interface IssueFixFollowup {
   checked_at?: string | null;
   revisions?: number | null;
 }
-// One item of a bulk issue close; `action` picks the executor path and its gate.
-export type IssueCloseItem =
-  | { issue: number; action: "close"; disposition: IssueDisposition; comment: string; fixed_by?: number; canonical?: number }
-  | { issue: number; action: "close-dup"; canonical: number; comment?: string }
-  | { issue: number; action: "close-fixed"; fixed_by: number; comment?: string };
+export interface IssueCloseItem {
+  issue: number;
+  disposition: IssueDisposition;
+  comment: string;
+  fixed_by?: number;
+  canonical?: number;
+}
 export interface IssueExecResult { issue: number; action: string; status: string; detail: string; bookkeeping_error?: string; canonical?: number | null; forced?: boolean }
 
 export type AlertSource = "code-scanning" | "dependabot" | "secret-scanning";
@@ -2080,60 +2093,6 @@ export interface AdvisoryDetail extends AdvisoryRow {
   fix_scan: Record<string, unknown> | null;
 }
 export interface AdvisoryQueryResult { items: AdvisoryRow[]; total: number; offset: number; limit: number; pr_states_loading: boolean }
-interface IssueDup {
-  number: number;
-  title: string | null;
-  author: string | null;
-  trusted_author?: boolean;
-  repro_grade: string | null;
-  url: string;
-}
-export interface IssueDupGroup {
-  canonical: number;
-  canonical_title: string | null;
-  canonical_url: string;
-  cluster: number | null;
-  label: string | null;
-  pain: number | null;
-  subsystem: string | null;
-  linked_prs: IssuePR[];
-  dups: IssueDup[];
-  dup_comment: string;            // default note for close-as-dup, prefilled into the box
-  fixed_by: number | null;        // the merged fixer the card closes against, or null when none
-  fixed_comment: string | null;   // default note for close-as-fixed, written from fixed_by
-}
-/** One tier-1 already-fixed issue: open, close-fixed disposition, current fix
- *  scan, and a fixer PR a live check shows merged. `comment` is the templated
- *  close note the executor posts by default. */
-export interface IssueFixedItem {
-  number: number;
-  title: string | null;
-  fixed_by: number;
-  gist: string | null;
-  rationale: string | null;
-  upstream_date: string | null;
-  pain: number | null;
-  comment: string;
-  url: string;
-  fixer_url: string;
-}
-/** One tier-2 likely-fixed issue, surfaced for human review in the flyout. */
-export interface IssueLikelyFixedItem {
-  number: number;
-  title: string | null;
-  gist: string | null;
-  rationale: string | null;
-  pain: number | null;
-  url: string;
-}
-
-/** One open issue whose premise a product change removed. `comment` is the
- *  close note the executor posts by default. */
-export interface IssueObsoleteItem extends IssueLikelyFixedItem {
-  evidence: { what_changed: string; change_source: string; original_scenario: string; replacement_check: string };
-  comment: string;
-}
-
 /** Where the app's 🐞 Feedback button files issues, plus the operator login
  *  to pre-assign and this checkout's branch/worktree for the issue's context
  *  footer. The frontend can't resolve repo or login on its own; a null repo
@@ -2451,12 +2410,9 @@ export const api = {
     numbers?: number[]; offset?: number; limit?: number;
   } & IssueFilterSpec = {}) =>
     postJson<{ items: IssueRow[]; total: number; offset: number; limit: number; match_ids: number[];
-      pr_states_loading: boolean }>("/api/issues/query", opts),
+      disposition_counts: Record<string, number>; pr_states_loading: boolean }>("/api/issues/query", opts),
   searchIssues: (query: string) =>
     postJson<{ spec: IssueSearchSpec; note: string }>("/api/issues/search", { query }),
-  issueDuplicates: () => get<{ groups: IssueDupGroup[] }>("/api/issues/duplicates"),
-  issuesAlreadyFixed: () =>
-    get<{ fixed: IssueFixedItem[]; likely_fixed: IssueLikelyFixedItem[]; obsolete: IssueObsoleteItem[] }>("/api/issues/already-fixed"),
   getIssue: (n: number) => get<IssueDetail>(`/api/issues/${n}`),
   /** Queue an action on the issue's fix attempt; rejects with the server's
    *  reason when it does not fit (409). */

@@ -16,6 +16,13 @@ export function issueCanonical(row: IssueRow): number | null {
   return row.canonical !== null && row.canonical !== row.number ? row.canonical : null;
 }
 
+/** Each obsolete row's prepared close note. */
+export function obsoleteComments(rows: IssueRow[]): Record<number, string> {
+  return Object.fromEntries(rows.flatMap((r) => r.obsolete_comment ? [[r.number, r.obsolete_comment]] : []));
+}
+
+/** Each selected issue's own reference for a close, and the issues with none.
+ *  An obsolete close refers to nothing, so it only needs the verdict. */
 export function perIssueRefs(
   rows: IssueRow[], selected: number[], disposition: IssueDisposition,
 ): { refs: Record<number, number>; missing: number[] } {
@@ -24,6 +31,10 @@ export function perIssueRefs(
   const missing: number[] = [];
   for (const n of selected) {
     const r = byNumber.get(n);
+    if (disposition === "obsolete") {
+      if (r?.disposition !== "close-stale") missing.push(n);
+      continue;
+    }
     const ref = r ? (disposition === "fixed" ? issueFixer(r) : issueCanonical(r)) : null;
     if (ref === null) missing.push(n);
     else refs[n] = ref;

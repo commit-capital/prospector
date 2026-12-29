@@ -136,9 +136,8 @@ doesn't fit. The issue-fix worker then does the work.
     action one PR at a time. Each PR passes its own gates. To post the design
     findings already standing, filter on the Design review check failing,
     select all, and apply in dry-run first.
-- **Issues** close-out cards and the bulk close bar: POST
-  /api/execute/issues/close, a few issues at a time. Each item takes its
-  single-issue endpoint's executor path and gate.
+- **Issues** bulk close bar: POST /api/execute/issues/close, a few issues at a
+  time, each through `executor.close_issue_with_comment` and its gate.
 - **Cluster detail**: one action per member, previewed and then run via POST
   /api/execute/cluster. Each member passes its own gates. Re-run analysis
   starts triage-cluster.
