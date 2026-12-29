@@ -2,6 +2,7 @@
 evidence a revision is handed, and a dry-run poll that writes nothing upstream."""
 from __future__ import annotations
 
+import copy
 import json
 
 import pytest
@@ -271,6 +272,19 @@ def test_a_dry_run_poll_notes_each_step_and_writes_nothing(store, monkeypatch):
     assert issue.fix_followup["state"] == "handed-back"
     assert issue.fix_request is None
     assert fix_review.fix_status(issue)[0] == "review"
+
+
+def test_a_poll_leaves_the_issues_it_was_handed_unchanged(store, monkeypatch):
+    monkeypatch.setattr(followup, "read", lambda pr: _pr())
+    monkeypatch.setattr(followup, "decide", lambda *a, **kw: followup.Step(
+        "rerun", "a job was cancelled", run_ids=[5]))
+    store.edit_issue(7).record_fix_followup({"pr": 9, "state": "watching",
+                                             "reruns": {"old": [4]}})
+    issues = store.all_issues()
+    before = copy.deepcopy(issues[7].raw)
+    followup.poll(store, issues, mode="dry-run")
+    assert store.load_issue(7).fix_followup["reruns"] == {"old": [4], HEAD: [5]}
+    assert issues[7].raw == before
 
 
 def test_a_live_poll_queues_a_follow_up_revision(store, monkeypatch):

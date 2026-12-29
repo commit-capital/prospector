@@ -63,7 +63,11 @@ class LazySnapshot:
     def refresh(self) -> None:
         with self._lock:
             self._stale = False
-            self._freshen(not self._loaded)
+            try:
+                self._freshen(not self._loaded)
+            except Exception:
+                self._stale = True
+                raise
             self._loaded = True
             self._last_check = time.monotonic()
 

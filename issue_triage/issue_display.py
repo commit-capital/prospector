@@ -282,9 +282,11 @@ def main() -> int:
     store = IssueStore()
     if args.stories:
         from issue_triage import fix_review
+        tried = [row["issue"] for row, (ending,) in
+                 store.issue_rows([("fix_run", "ending")], states=["open"]) if ending]
         waiting = args.issue or sorted(
-            (n for n, i in store.all_issues(omit_candidates=True).items()
-             if i.state == "open" and (fix_review.fix_status(i) or ("",))[0] in ("review", "question")),
+            (n for n, i in store.all_issues(omit_candidates=True, numbers=tried).items()
+             if (fix_review.fix_status(i) or ("",))[0] in ("review", "question")),
             reverse=True)
         waiting = waiting[: args.limit] if args.limit else waiting
         print(f"writing {len(waiting)} fix stor(ies)…", flush=True)

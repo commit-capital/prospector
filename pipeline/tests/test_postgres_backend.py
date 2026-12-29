@@ -122,6 +122,12 @@ def test_listing_rows_project_on_postgres(store):
     assert ist.issue_rows([("meta", "labels")], numbers=[9]) == [
         ({"issue": 9, "state": "closed", "state_reason": "completed", "title": "x",
           "author": None, "updated_at": "u"}, [None])]
+    request = {"action": "solve", "status": "queued", "source": "hunter"}
+    ist.save_issue({"issue": 10, "meta": {"title": "q", "state": "open", "updated_at": "u"},
+                    "fix_request": request, "fix_run": {"ending": "sandbox", "host": "studio"}})
+    assert {n: i.raw for n, i in ist.fix_queue(["queued"]).items()} == {
+        10: {"issue": 10, "meta": {"title": "q"}, "fix_request": request,
+             "fix_run": {"host": "studio"}}}
 
 
 def test_importer_into_postgres(tmp_path, monkeypatch):
