@@ -26,7 +26,7 @@ ISSUE_DISPOSITIONS = {"close-dup", "request-repro", "link-pr", "needs-human", "c
 ISSUE_STATES = {"open", "closed"}
 ISSUE_RESOLUTION_STATES = {"pending", "closed-dup"}
 REPRO_GRADES = {"A", "B", "C", "D", "F"}
-FIX_SCAN_STATES = {"fixed", "likely-fixed", "not-fixed"}
+FIX_SCAN_STATES = {"fixed", "likely-fixed", "obsolete", "not-fixed"}
 ISSUE_FIX_ACTIONS = ("solve", "send-back", "answer", "ask-reporter", "propose")
 ISSUE_FIX_STATUSES = ("queued", "running", "done", "failed", "cancelled")
 ISSUE_FIX_SOURCES = ("operator", "hunter", "reporter", "followup", "public")
@@ -78,6 +78,12 @@ def validate_issue(rec: dict) -> None:
     if fs and fs.get("status") not in FIX_SCAN_STATES:
         raise ValidationError(
             f"fix_scan.status: {fs.get('status')!r} not in {sorted(FIX_SCAN_STATES)}")
+    if fs and fs["status"] == "obsolete":
+        if fs.get("fixed_by"):
+            raise ValidationError("fix_scan.fixed_by: an obsolete issue has no fixer")
+        for field in ("evidence", "explanation"):
+            if not fs.get(field):
+                raise ValidationError(f"fix_scan.{field}: required for obsolete")
     fr = rec.get("fix_request")
     if fr:
         for field, allowed in (("action", ISSUE_FIX_ACTIONS), ("status", ISSUE_FIX_STATUSES),

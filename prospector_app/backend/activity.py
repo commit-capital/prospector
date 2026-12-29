@@ -904,6 +904,8 @@ def issue_close_reason(ev: dict) -> str:
         return "duplicate"
     if action == "CLOSE_ISSUE_FIXED":
         return "already-fixed"
+    if action == "CLOSE_ISSUE_OBSOLETE":
+        return "obsolete"
     return ev.get("reason") or "manual"
 
 

@@ -1,7 +1,7 @@
 import { AuthorReturnNote } from "../components/AuthorReturn";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api, type IssueRow, type IssueDupGroup, type IssuePR, type IssueExecResult, type IssueCloseItem, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueLikelyFixedItem, type IssueSearchSpec } from "../api";
+import { api, type IssueRow, type IssueDupGroup, type IssuePR, type IssueExecResult, type IssueCloseItem, type IssueDisposition, type IssueTriageDisposition, type IssueFilterSpec, type IssueLikelyFixedItem, type IssueObsoleteItem, type IssueSearchSpec } from "../api";
 import { AgentSearchBar, DeepReasonChip, DeepSearchBanner } from "../components/shared/AgentSearch";
 import { useDeepSearch } from "../useDeepSearch";
 import { PRLink } from "../components/PRLink";
@@ -20,6 +20,7 @@ import { AuthorHover } from "../components/AuthorHover";
 import { perIssueRefs } from "../components/issues/issueCloseRefs";
 import { EVIDENCE, REFERENCED, linkStateChip } from "../components/issues/issueLinkChips";
 import { IssueCloseConfirmDialog, type IssueClosePlan } from "../components/issues/IssueCloseConfirmDialog";
+import { ObsoleteSection } from "../components/issues/ObsoleteSection";
 import { SkeletonRows } from "../components/SkeletonRows";
 import { FixStatusChip } from "../components/IssueFixPanel";
 import { peekRead, runRead } from "../readCache";
@@ -49,6 +50,7 @@ const DISP_CHIP: Record<IssueTriageDisposition, { cls: string; hint: string }> =
   "link-pr": { cls: "chip-green", hint: "An open PR already addresses this issue. See its linked PRs" },
   "close-dup": { cls: "chip-purple", hint: "Duplicate of its cluster's canonical issue" },
   "close-fixed": { cls: "chip-blue", hint: "Already fixed by a merged PR, safe to close as fixed" },
+  "close-stale": { cls: "chip-blue", hint: "Obsolete: a product change removed what this report is about. Review the evidence, then close it" },
   "request-changes": { cls: "chip-yellow", hint: "Below the report bar. The reporter was asked to fix the report" },
   "request-repro": { cls: "chip-yellow", hint: "Real but under-specified. Needs reporter info (see asks)" },
   "needs-human": { cls: "chip-muted", hint: "Ambiguous, a judgement call, or a feature request" },
@@ -450,6 +452,7 @@ const DISP_FILTERS: { key: string; label: string }[] = [
   { key: "link-pr", label: "link-pr" },
   { key: "close-dup", label: "close-dup" },
   { key: "close-fixed", label: "close-fixed" },
+  { key: "close-stale", label: "close-stale" },
   { key: "request-changes", label: "request-changes" },
   { key: "request-repro", label: "request-repro" },
   { key: "needs-human", label: "needs-human" },
@@ -728,6 +731,7 @@ export default function Issues() {
   const dupLinked = sp.get("dup") != null;
   const [groups, setGroups] = useState<IssueDupGroup[]>([]);
   const [likelyItems, setLikelyItems] = useState<IssueLikelyFixedItem[]>([]);
+  const [obsoleteItems, setObsoleteItems] = useState<IssueObsoleteItem[]>([]);
   const [tab, setTab] = useState<"dups" | "all">(dupLinked ? "dups" : "all");
   const [q, setQ] = useState(ISSUE_TABLE_FIRST_PAGE.q);
   const [page, setPage] = useState(ISSUE_TABLE_FIRST_PAGE.page);
@@ -875,6 +879,7 @@ export default function Issues() {
     api.issuesAlreadyFixed().then((d) => {
       if (!active) return;
       setLikelyItems(d.likely_fixed);
+      setObsoleteItems(d.obsolete);
       setLikelyLoaded(true);
     }).catch(() => {}).finally(() => {
       if (active) setLoadingLikely(false);
@@ -977,6 +982,13 @@ export default function Issues() {
           {loadingLikely ? (
             <SkeletonRows label="Loading the likely-fixed list…" />
           ) : likelyLoaded ? <LikelyFixedSection items={likelyItems} /> : null}
+
+          <h2 className="closeout-head">No longer applies
+            {likelyLoaded && !loadingLikely && <span className="muted small"> — {obsoleteItems.length} for human review</span>}
+          </h2>
+          {loadingLikely ? (
+            <SkeletonRows label="Loading the obsolete reports…" />
+          ) : likelyLoaded ? <ObsoleteSection items={obsoleteItems} /> : null}
         </>
       ) : (
         <AllIssuesTable

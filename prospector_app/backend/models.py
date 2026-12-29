@@ -97,12 +97,15 @@ class IssueCloseFixedBody(BaseModel):
     comment: str | None = None
 
 
+IssueCloseDisposition = Literal["not-planned", "completed", "fixed", "dup", "obsolete"]
+
+
 class IssueCloseBody(BaseModel):
     # Operator-directed close. `disposition` picks the semantics: not-planned /
     # completed are plain GitHub state_reasons (comment required); fixed needs a
-    # `fixed_by` PR, dup needs a `canonical` issue (comment optional — a template
-    # is posted when empty).
-    disposition: Literal["not-planned", "completed", "fixed", "dup"] = "not-planned"
+    # `fixed_by` PR, dup needs a `canonical` issue, obsolete needs find-fixed's
+    # current verdict (comment optional — a template is posted when empty).
+    disposition: IssueCloseDisposition = "not-planned"
     comment: str | None = None
     fixed_by: int | None = None
     canonical: int | None = None
@@ -113,7 +116,7 @@ class IssueBulkCloseItem(BaseModel):
     # close-fixed are the worklist's recorded-link closes, close the operator's.
     issue: int
     action: Literal["close", "close-dup", "close-fixed"] = "close"
-    disposition: Literal["not-planned", "completed", "fixed", "dup"] = "not-planned"
+    disposition: IssueCloseDisposition = "not-planned"
     comment: str | None = None
     fixed_by: int | None = None
     canonical: int | None = None

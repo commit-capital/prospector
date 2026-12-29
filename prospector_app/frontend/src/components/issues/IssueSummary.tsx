@@ -348,6 +348,7 @@ function suggestedAction(d: IssueDetail): string {
   switch (a?.disposition) {
     case "close-dup": return `Close as a duplicate of #${a.canonical}`;
     case "close-fixed": return a.fixed_by ? `Close as already fixed by #${a.fixed_by}` : "Close as already fixed";
+    case "close-stale": return "Close as no longer applicable: the product changed";
     case "request-changes": return "Wait for the reporter to fix the report";
     case "request-repro": return "Ask the reporter for a reproduction";
     case "link-pr": return "Keep open: a linked PR addresses it";

@@ -1,6 +1,6 @@
-"""Scan candidate issues for an already-landed fix, headlessly and in parallel
-waves: select open, unscanned issues (highest pain first), bundle their symptom
-evidence, run the canonical FIND-FIXED prompt through gh-enabled headless claudes
+"""Scan candidate issues for an already-landed fix, or a product change that made
+them obsolete, headlessly and in parallel waves: select open issues due a scan,
+bundle their symptom evidence, run the canonical FIND-FIXED prompt through gh-enabled headless claudes
 (several batches at once), and commit the verdicts back to the store. The agentic
 FIND-FIXED path — run from the app Control tab (the `issue-find-fixed` job) or
 the CLI. Progress prints one line per step; the app streams it as SSE.
@@ -45,7 +45,8 @@ def _label(entries: list[dict]) -> str:
 
 def run_batch_agent(entries: list[dict]) -> list[dict]:
     """Run one gh-enabled headless find-fixed agent over a pre-built bundle slice
-    and return its in-batch, valid verdicts. Pure with respect to the store —
+    and return its in-batch, valid verdicts, each carrying the `updated_at` of the
+    issue it was shown. Pure with respect to the store —
     the agent reads only a private bundle directory."""
     label = _label(entries)
 
@@ -62,14 +63,14 @@ def run_batch_agent(entries: list[dict]) -> list[dict]:
     text = headless_agent.run_on_bundle(entries, prompt, prefix="find-fixed-",
                                         allow_gh=True, on_event=on_event)
     verdicts = headless_agent.extract_json(text).get("verdicts") or []
-    in_batch = {e["number"] for e in entries}
-    good = [v for v in verdicts
+    in_batch = {e["number"]: e["updated_at"] for e in entries}
+    good = [{**v, "updated_at": in_batch[int(v["issue"])]} for v in verdicts
             if int(v.get("issue", -1)) in in_batch
             and issue_fixed_driver.verdict_error(v) is None]
     if len(good) < len(verdicts):
         _say(f"    ! {label}: dropped {len(verdicts) - len(good)} verdict(s) — "
              "outside the batch or invalid evidence")
-    missing = sorted(in_batch - {int(v["issue"]) for v in good})
+    missing = sorted(in_batch.keys() - {int(v["issue"]) for v in good})
     if missing:
         _say(f"    ! {label}: {len(missing)} issue(s) got no verdict: "
              f"{' '.join(f'#{n}' for n in missing[:10])}")
@@ -101,8 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     store = IssueStore(args.store) if args.store else IssueStore()
     started = storekit.now()
     clock = time.monotonic()
-    _say("loading issues and their clusters to pick the open ones without a current "
-         "fix-scan, highest pain first…")
+    _say("loading issues and their clusters to pick the open ones due a fix-scan…")
     cands = issue_fixed_driver.candidates(store)
     todo = cands[:args.limit]
     conc = max(1, args.concurrency)

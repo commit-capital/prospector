@@ -706,6 +706,8 @@ export function ActivitySummary({ onQuickFilter }: ActivitySummaryProps) {
             color="var(--accent)" muted={!issActionCounts["CLOSE_ISSUE_DUP"]} />
           <StatCard n={issActionCounts["CLOSE_ISSUE_FIXED"] ?? 0} label="closed as fixed (all-time)"
             color="var(--green)" muted={!issActionCounts["CLOSE_ISSUE_FIXED"]} />
+          <StatCard n={issActionCounts["CLOSE_ISSUE_OBSOLETE"] ?? 0} label="closed as obsolete (all-time)"
+            muted={!issActionCounts["CLOSE_ISSUE_OBSOLETE"]} />
           <StatCard n={allIssueActions} label="issue actions all-time" muted
             onClick={() => quickFilter(["issue-close"], "all")} />
         </div>

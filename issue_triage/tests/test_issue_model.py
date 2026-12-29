@@ -173,3 +173,16 @@ def test_a_dup_outranks_a_triage_that_asks_the_author(tmp_path):
     iss.route_to("close-dup", "dup", canonical=4)
     st.edit_issue(5).record_fix_triage({"verdict": "ask", "kind": "defect"})
     assert st.load_issue(5).disposition == "close-dup"
+
+
+def test_an_obsolete_scan_leaves_a_duplicate_a_duplicate_and_lapses_when_stale(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    iss = st.create_issue(5, {"title": "t", "state": "open", "updated_at": "T1"})
+    iss.route_to("link-pr", "#9 addresses it")
+    iss.record_fix_scan("obsolete", evidence={"what_changed": "removed"}, explanation="Removed.")
+    assert st.load_issue(5).disposition == "close-stale"
+    iss.set_meta({"title": "t", "state": "open", "updated_at": "T2"})
+    assert st.load_issue(5).disposition == "link-pr"
+    iss.record_fix_scan("obsolete", evidence={"what_changed": "removed"}, explanation="Removed.")
+    iss.route_to("close-dup", "dup", canonical=4)
+    assert st.load_issue(5).disposition == "close-dup"

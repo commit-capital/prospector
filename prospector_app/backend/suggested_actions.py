@@ -132,7 +132,7 @@ def _blocked_note(blocked: int, earlier: str) -> str:
 def issue_suggestions(status: dict, pending_fix_scan: int,
                       now_ts: float) -> list[Suggestion]:
     """Suggestions for the Issues view, from `pipeline_status.status()` plus the
-    count of open issues whose fix scan is missing or stale."""
+    count of open issues due a fix scan (`fix_scan_due`)."""
     last_runs: dict[str, str | None] = {
         p["phase"]: p.get("last_run") for p in status.get("phases", [])}
     icov = status.get("issue_coverage") or {}
@@ -161,9 +161,9 @@ def issue_suggestions(status: dict, pending_fix_scan: int,
 
     if pending_fix_scan > 0:
         out.append({
-            "kind": "issue-find-fixed", "title": "Find fixed issues",
+            "kind": "issue-find-fixed", "title": "Find fixed and obsolete issues",
             "reason": f"{pending_fix_scan} open issue{'s' if pending_fix_scan != 1 else ''} "
-                      "have no current fix scan",
+                      "due a fix scan",
             "last_run": None, "count": min(SWEEP_LIMIT, pending_fix_scan),
             "estimate_seconds": None,
         })
@@ -244,12 +244,12 @@ def _view_suggestions(view: str, now_ts: float) -> list[Suggestion]:
         from prospector_app.backend import pipeline_status
         return pr_suggestions(pipeline_status.status(), now_ts)
     if view == "issues":
-        from issue_triage.issue_freshness import is_current
+        from issue_triage.issue_freshness import fix_scan_due
         from prospector_app.backend import issues
         from prospector_app.backend import pipeline_status
         pending_fix_scan = sum(
             1 for i in issues.cached_issues().values()
-            if i.state == "open" and not is_current(i, "fix_scan"))
+            if i.state == "open" and fix_scan_due(i))
         return issue_suggestions(pipeline_status.status(), pending_fix_scan, now_ts)
     if view == "alerts":
         from alert_triage.advisory_store import OPEN_STATES

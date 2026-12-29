@@ -34,6 +34,10 @@ UPDATED_BOUND = ("summary", "repro", "cluster", "analysis", "fix_scan", "fix_tri
 # Per-section producer-logic version; bump to mark every existing instance stale.
 SECTION_SCHEMA_VERSION: dict[str, int] = {}
 
+# Bump when find-fixed learns a verdict it could not give before, so `not-fixed`
+# scans under older criteria are judged again.
+FIX_SCAN_CRITERIA = 2
+
 
 def is_current(issue: Issue, section: str, max_age_days: int | None = None,
                today: str | None = None) -> bool:
@@ -48,3 +52,11 @@ def is_current(issue: Issue, section: str, max_age_days: int | None = None,
     stamp = parse_ts((sec or {}).get("against_updated_at"))
     return (stamp is not None and stamp >= material
             and is_current_core(sec, None, None, version, max_age_days, today))
+
+
+def fix_scan_due(issue: Issue) -> bool:
+    """Whether find-fixed should judge the issue: its scan is missing or stale,
+    or read `not-fixed` under older criteria."""
+    scan = issue.section("fix_scan") or {}
+    return not is_current(issue, "fix_scan") or (
+        scan.get("status") == "not-fixed" and scan.get("criteria", 1) < FIX_SCAN_CRITERIA)

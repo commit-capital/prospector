@@ -1649,10 +1649,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .issue-close-bar-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .issue-ref-input { width: 11rem; }
 
-/* Close-out tab: section headers + the likely-fixed review table. */
+/* Close-out tab: section headers + the likely-fixed and obsolete reviews. */
 .closeout-head { font-size: 16px; margin: 26px 0 8px; }
 .closeout-head:first-of-type { margin-top: 14px; }
 .fixed-row-detail td { background: var(--panel); }
+.obsolete-evidence { display: grid; gap: 6px; margin: 8px 0 0; }
+.obsolete-evidence dd { margin: 0; }
 
 /* Home screen: column sections of cards — your move, in motion, handed back,
    issues — laid out on a grid that fits as many ~430px-minimum columns as the

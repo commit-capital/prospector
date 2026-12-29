@@ -4,10 +4,12 @@ import { useExec } from "../../ExecContext";
 import { BulkDialogFrame, BulkStatusChip } from "../shared/BulkRunDialog";
 import { chipTone, countStatuses, summaryLine } from "../shared/bulkSummary";
 
-// An empty `comment` posts the server's default note on each issue.
+// `comments` gives an issue its own note in place of the shared `comment`; an
+// empty one posts the server's default.
 export interface IssueClosePlan {
   disposition: IssueDisposition;
   comment: string;
+  comments?: Record<number, string>;
   refs: Record<number, number>;
   skipped: number[];
 }
@@ -17,6 +19,7 @@ const VERB: Record<IssueDisposition, string> = {
   completed: "close as completed",
   fixed: "close as fixed",
   dup: "close as duplicate",
+  obsolete: "close as no longer applicable",
 };
 
 // Targets are snapshotted on open: the parent clears its selection when the
@@ -24,7 +27,7 @@ const VERB: Record<IssueDisposition, string> = {
 export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows: initialRows, onResult, onClose, onDone }: {
   plan: IssueClosePlan;
   selected: number[];
-  rows: IssueRow[];
+  rows: Pick<IssueRow, "number" | "title" | "url">[];
   onResult: (n: number, res: IssueExecResult) => void;
   onClose: () => void;
   onDone: () => void;
@@ -34,8 +37,8 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
   const [results, setResults] = useState<Record<number, IssueExecResult>>({});
   const [finished, setFinished] = useState(false);
   const [selected] = useState<number[]>(initialSelected);
-  const [byNumber] = useState<Map<number, IssueRow>>(() => new Map(initialRows.map((r) => [r.number, r])));
-  const { disposition, comment, refs, skipped } = plan;
+  const [byNumber] = useState(() => new Map(initialRows.map((r) => [r.number, r])));
+  const { disposition, comment, comments, refs, skipped } = plan;
   const skip = new Set(skipped);
   const takesRef = disposition === "fixed" || disposition === "dup";
   const refWord = disposition === "fixed" ? "fixed by" : "dup of";
@@ -56,7 +59,7 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
           detail: `no ${disposition === "fixed" ? "merged fixer PR" : "canonical issue"} on its row` });
       } else {
         items.push({
-          issue: n, action: "close", disposition, comment,
+          issue: n, action: "close", disposition, comment: comments?.[n] ?? comment,
           ...(disposition === "fixed" ? { fixed_by: refs[n] } : {}),
           ...(disposition === "dup" ? { canonical: refs[n] } : {}),
         });
@@ -90,6 +93,7 @@ export function IssueCloseConfirmDialog({ plan, selected: initialSelected, rows:
                 ? <span className="chip chip-muted sm">skipped</span>
                 : <span className="muted small">{refWord} #{refs[n]}</span>)}
               {res && <BulkStatusChip result={res} />}
+              {comments && !res && <pre className="shared-comment">{comments[n] || "The default note will be posted."}</pre>}
             </li>
           );
         })}

@@ -14,7 +14,7 @@ from prospector_app.backend import pr_search
 _ENUMS = {
     "state": {"open", "closed", "all"},
     # Stored verdicts plus the ones Issue.disposition derives; "none" = unanalyzed.
-    "disposition": {*issue_store.ISSUE_DISPOSITIONS, "request-changes", "close-disputed", "none"},
+    "disposition": {*issue_store.ISSUE_DISPOSITIONS, "request-changes", "close-stale", "close-disputed", "none"},
     "fix_status": {*fix_review.STATUSES, "needs-you", "any", "none"},
 }
 _STRINGS = {"q", "author", "subsystem", "labels"}
@@ -57,7 +57,7 @@ Output ONLY a single JSON object, no prose. Allowed keys:
 - subsystem (string): a fragment of the subsystem tag, e.g. "auth", "billing"
 - labels (string): a fragment of a GitHub label, e.g. "bug", "enhancement"
 - state: open|closed|all   (default open; omit unless they ask for closed or all)
-- disposition: the triage verdict — link-pr (an open PR addresses it) | close-dup | close-fixed | request-changes (report below the bar) | request-repro (needs reporter info) | needs-human | close-disputed (we closed it and the author objected) | none (not analyzed yet)
+- disposition: the triage verdict — link-pr (an open PR addresses it) | close-dup | close-fixed | close-stale (obsolete: the product changed) | request-changes (report below the bar) | request-repro (needs reporter info) | needs-human | close-disputed (we closed it and the author objected) | none (not analyzed yet)
 - fix_status: the auto-fix factory's status — needs-you (waiting on the operator) | review (fix to review) | question (question for the operator) | running | reporter (waiting on reporter) | pr-open | chosen (going with another PR) | pr-closed | pr-merged | failed (didn't finish) | declined (no fix) | any (any attempt) | none (never attempted)
 - maintainer: true — only issues a maintainer filed
 - author_return: true — only open issues whose author came back after we closed their work
