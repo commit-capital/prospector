@@ -1511,6 +1511,7 @@ export interface IssueRow {
   is_dup: boolean;
   duplicates: number[];
   disposition: IssueTriageDisposition | null;
+  supporting_pr?: number | null;
   fixed_by: number | null;
   linked_prs: IssuePR[];
   linked_pr_count: number;
@@ -1864,16 +1865,16 @@ export interface IssueFilterSpec {
 export interface IssueSearchSpec extends IssueFilterSpec {
   q?: string;
   state?: "open" | "closed" | "all";
-  disposition?: IssueTriageDisposition | "likely-fixed" | "none";
+  disposition?: IssueTriageDisposition | "none";
   fix_status?: string;
   maintainer?: boolean;
   author_return?: boolean;
 }
 export type IssueDisposition = "not-planned" | "completed" | "fixed" | "dup" | "obsolete";
-/** The issue pipeline's per-issue triage verdict (issue ANALYZE). */
+/** The issue’s effective triage verdict. */
 export type IssueTriageDisposition = "close-dup" | "close-fixed" | "close-stale" | "request-changes" | "request-repro"
-  | "link-pr" | "needs-human" | "close-disputed";
-/** The stored analysis section: the verdict plus the agent's written reasons. */
+  | "link-pr" | "likely-fixed" | "needs-human" | "close-disputed";
+/** The verdict and its supporting evidence. */
 interface IssueAnalysis {
   disposition: IssueTriageDisposition;
   gist?: string | null;
@@ -1943,8 +1944,6 @@ export interface IssueDetail extends IssueRow {
   dup_comment: string | null;
   /** What find-fixed found, while the issue reads obsolete. */
   obsolete_evidence: ObsoleteEvidence | null;
-  /** Why find-fixed thinks the issue is probably fixed, while that verdict is current. */
-  likely_fixed_why: string | null;
   cluster_label: string | null;
   fix_request?: IssueFixRequest | null;
   /** Whether an operator's action takes the queued request's place (fix_review.replaceable). */

@@ -608,7 +608,7 @@ def test_disposition_counts_match_what_each_filter_returns(tmp_path, monkeypatch
     out = issues.query_issues(state="open", collapse_dups=True)
     counts = out["disposition_counts"]
     assert {k: n for k, n in counts.items() if n} == {
-        "": 3, "close-dup": 1, "close-stale": 1, "close-disputed": 1, "likely-fixed": 1, "none": 1}
+        "": 3, "close-dup": 1, "close-stale": 1, "close-disputed": 1, "likely-fixed": 1}
     for key, n in counts.items():
         assert issues.query_issues(state="open", collapse_dups=True, disposition=key)["total"] == n
     assert issues.query_issues(state="open", author="ci")["disposition_counts"][""] == 2
@@ -634,9 +634,8 @@ def test_an_obsolete_row_and_page_carry_what_a_close_needs(tmp_path, monkeypatch
     assert rows[10]["obsolete_comment"] == issues.stored_obsolete_comment(10)
     assert rows[11]["obsolete_comment"] is None
     assert issues.get_issue(10)["obsolete_evidence"] == evidence
-    assert issues.get_issue(11)["likely_fixed_why"] == "Probably #900."
-    st.edit_issue(11).set_meta({"title": "edited", "state": "open", "updated_at": "T9"})
-    assert issues.get_issue(11)["likely_fixed_why"] is None
+    assert rows[11]["disposition"] == "close-dup"
+    assert issues.get_issue(11)["analysis"]["rationale"] == "Duplicate of #10."
 
 
 def test_fix_found_candidate_is_referenced_and_sorts_after_explicit(tmp_path, monkeypatch):
@@ -824,3 +823,35 @@ def test_a_row_whose_full_record_fails_to_build_serves_its_light_row(tmp_path, m
     assert row["fix_status"] == "review" and row["linked_prs"] == []
     assert [d["number"] for d in row["dup_rows"]] == [11]
     assert "issue #10" in caplog.text
+
+
+@pytest.mark.parametrize("state", ["closed", "merged"])
+def test_ended_pr_drops_out_of_link_pr_despite_an_open_subsystem_match(tmp_path, monkeypatch, state):
+    st = _seed(tmp_path, monkeypatch)
+    issue = st.edit_issue(10)
+    issue.route_to("link-pr", "Keep open pending PR #901.")
+    states = {900: "open", 901: state}
+    monkeypatch.setattr(issues, "_store_pr_states", lambda: (states, False))
+    assert issues.query_issues(disposition="link-pr")["total"] == 0
+    assert issues.query_issues(disposition="none")["match_ids"] == [10]
+    assert issues.get_issue(10)["analysis"] is None
+    states[901] = "open"
+    row, = issues.query_issues(disposition="link-pr")["items"]
+    assert row["number"] == 10 and row["supporting_pr"] == 901
+
+
+def test_likely_fixed_is_one_verdict_in_counts_rows_and_detail(tmp_path, monkeypatch):
+    st = _seed(tmp_path, monkeypatch)
+    issue = st.edit_issue(10)
+    issue.route_to("link-pr", "Wait on PR #900.")
+    issue.record_fix_scan("likely-fixed", gist="Boot crash", rationale="Works on main.")
+    out = issues.query_issues(disposition="likely-fixed")
+    counts = out["disposition_counts"]
+    assert counts["likely-fixed"] == 1 and counts["none"] == counts["link-pr"] == 0
+    assert sum(n for k, n in counts.items() if k) == counts[""]
+    assert out["items"][0]["disposition"] == "likely-fixed"
+    detail = issues.get_issue(10)
+    assert detail["analysis"]["disposition"] == detail["disposition"] == "likely-fixed"
+    assert detail["analysis"]["rationale"] == "Works on main."
+    assert detail["analysis"]["gist"] == "Boot crash"
+    assert detail["analysis"]["fixed_by"] is None

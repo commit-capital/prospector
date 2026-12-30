@@ -44,9 +44,10 @@ gated and logged.**
   operator's at RESOLVE.
 - **Model** (`issue_model.py`): typed `Issue` / `IssueCluster` wrappers; every
   mutator stamps freshness and persists in one validated write. Each phase writes
-  only its own section; `Issue.disposition` derives on read — `close-fixed` while
-  `fix_scan` cites a merged fixer, `close-stale` while it finds the report obsolete
-  and ANALYZE has not called it a duplicate, else the stored ANALYZE verdict.
+  only its own section. `Issue.verdict` derives one verdict on read.
+  A current fix scan can supply `close-fixed`, `close-stale` or `likely-fixed`.
+  `link-pr` requires the cited PR to be open. An unresolved or ended link
+  without a superseding verdict puts the issue back in ANALYZE.
 - **Taxonomy**: the ONE subsystem-classification accessor in `pipeline/taxonomy.py`
   (vocabulary from the active repository profile, `pipeline/profile.py`; shared with
   PRs so issue↔PR linking lines up).

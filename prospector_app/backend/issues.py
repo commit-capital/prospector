@@ -216,20 +216,20 @@ def _age_days(created_at: str | None) -> int | None:
     return None if at is None else (datetime.now(timezone.utc) - at).days
 
 
-def _row(iss: Issue, clusters_by_id: dict[int, IssueCluster], store_states: dict[int, str] | None,
-         *, link_limit: int | None = None, snapshot_loading: bool = False) -> dict:
+def _row(iss: Issue, clusters_by_id: dict[int, IssueCluster], store_states: dict[int, str],
+         *, link_limit: int | None = None, snapshot_loading: bool = False,
+         detail: bool = False) -> dict:
     cid = iss.cluster_id
     cl = clusters_by_id.get(cid) if cid is not None else None
     members = cl.members if cl else [iss.number]
     canonical = cl.canonical if cl else iss.canonical
-    # Each link's state is resolved once here, so the chip and the merged-fixer
-    # count can never read the same link differently.
     links = _links_for(iss)
     fix = fix_review.fix_status(iss)
-    if store_states is not None:
+    disposition, source, supporting_pr = iss.verdict(store_states)
+    if link_limit != 0:
         links = [{**c, "in_store": c["pr"] in store_states,
                   "state": _link_state(c, store_states)} for c in links]
-    return {
+    row = {
         "number": iss.number,
         "title": iss.title,
         "author": iss.author,
@@ -256,25 +256,35 @@ def _row(iss: Issue, clusters_by_id: dict[int, IssueCluster], store_states: dict
         "canonical": canonical,
         "is_dup": bool(canonical and iss.number != canonical and len(members) > 1),
         "duplicates": [m for m in members if m != iss.number],
-        "disposition": iss.disposition,
-        "fixed_by": iss.fixed_by if iss.disposition == "close-fixed" else None,
+        "disposition": disposition,
+        "supporting_pr": supporting_pr,
+        "fixed_by": iss.fixed_by if disposition == "close-fixed" else None,
         "linked_prs": _ordered_links(links, limit=link_limit),
         "linked_pr_count": len(links),
         "referenced_pr_count": sum(1 for c in links if issue_links.referenced(c)),
         # Merged reference-backed fixers — the "likely fixed" signal the prs sort
         # leads with.
-        "referenced_merged_count": 0 if store_states is None else sum(
+        "referenced_merged_count": sum(
             1 for c in links
-            if issue_links.referenced(c) and c.get("state") == "merged"),
-        "likely_fixed": iss.likely_fixed,
-        "obsolete_comment": (obsolete_issue_comment((iss.fix_scan or {})["explanation"])
-                             if iss.disposition == "close-stale" else None),
+            if issue_links.referenced(c) and _link_state(c, store_states) == "merged"),
+        "obsolete_comment": (obsolete_issue_comment(source["explanation"])
+                             if disposition == "close-stale" else None),
         "fix_status": fix[0] if fix else None,
         "fix_reason": fix[1] if fix else None,
         "fix_partial": fix_review.partial(iss) is not None,
         "status_line": fix_review.status_line(iss),
         "author_return": author_returns.latest(iss),
     }
+    if detail:
+        row["analysis"] = None if disposition is None or (
+            disposition == "request-changes" and not source) else {
+            "disposition": disposition,
+            "canonical": iss.canonical if disposition == "close-dup" else None,
+            "fixed_by": row["fixed_by"],
+            **{k: source.get(k) for k in ("gist", "rationale", "asks", "checked_at")},
+        }
+        row["obsolete_evidence"] = source["evidence"] if disposition == "close-stale" else None
+    return row
 
 
 def list_issues() -> tuple[list[dict], bool]:
@@ -303,7 +313,7 @@ def get_issue(n: int) -> dict | None:
         return None
     clusters = issue_data.clusters()
     store_states, pr_states_loading = _store_pr_states()
-    row = _row(i, clusters, store_states, snapshot_loading=pr_states_loading)
+    row = _row(i, clusters, store_states, snapshot_loading=pr_states_loading, detail=True)
     row["body"] = i.body
     row["display"] = issue_display.current(i)
     story = issue_display.current_story(i)
@@ -313,25 +323,9 @@ def get_issue(n: int) -> dict | None:
         {"text": broke, "certain": True} if broke
         else {"text": story["prospector_fault"], "certain": False}
         if story and story.get("prospector_fault") else None)
-    # The effective verdict, matching row["disposition"]: a fix scan that routes to
-    # a close supplies the rationale and the gist too.
-    # A request-changes read off the triage alone leaves the issue unanalyzed.
-    row["analysis"] = None if i.disposition is None or (
-        i.disposition == "request-changes" and i.section("analysis") is None) else {
-        "disposition": i.disposition,
-        "gist": i.gist,
-        "rationale": i.rationale,
-        "asks": i.asks,
-        "canonical": i.canonical,
-        "fixed_by": i.fixed_by,
-        "checked_at": i.rationale_checked_at,
-    }
     fixer, canon = i.fixed_by, i.canonical
     row["fixed_comment"] = fixed_issue_comment(int(fixer)) if fixer else None
     row["dup_comment"] = dup_issue_comment(int(canon)) if canon else None
-    scan = i.fix_scan or {}
-    row["obsolete_evidence"] = scan["evidence"] if i.disposition == "close-stale" else None
-    row["likely_fixed_why"] = scan.get("rationale") if i.likely_fixed else None
     cl = clusters.get(i.cluster_id) if i.cluster_id else None
     row["cluster_label"] = (cl.curation or {}).get("label") if cl else None
     row["fix_request"] = i.fix_request
@@ -404,10 +398,9 @@ def feature_mockup(n: int) -> str | None:
 _REPRO_RANK = {"A": 5, "B": 4, "C": 3, "D": 2, "E": 1, "F": 0}
 # Most actionable first; unanalyzed issues have no rank and always sort last.
 _DISP_RANK = {"close-disputed": -1, "link-pr": 0, "close-dup": 1, "close-fixed": 2,
-              "close-stale": 3, "request-changes": 4, "request-repro": 5, "needs-human": 6}
-# The table's disposition filters: every verdict, the fix scan's likely-fixed
-# (which an issue carries beside its verdict), and "none" for unanalyzed.
-DISPOSITION_FILTERS = (*_DISP_RANK, "likely-fixed", "none")
+              "likely-fixed": 3, "close-stale": 4, "request-changes": 5, "request-repro": 6,
+              "needs-human": 7}
+DISPOSITION_FILTERS = (*_DISP_RANK, "none")
 _ISSUE_SORT_KEYS = {
     "number": lambda r: r["number"],
     "title": lambda r: (r["title"] or "").lower(),
@@ -443,8 +436,6 @@ def _in_disposition(r: dict, key: str, state: str | None) -> bool:
     closed issues carry it."""
     if key != "close-disputed" and state not in (None, "", "all", r["state"]):
         return False
-    if key == "likely-fixed":
-        return r["likely_fixed"]
     return not key or (r["disposition"] or "none") == key
 
 
@@ -528,8 +519,7 @@ def query_issues(q: str = "", sort: str | None = None, direction: str | None = N
     issues = issue_data.full_issues() if need_full else issue_data.issues()
     clusters = issue_data.clusters()
     store_states, pr_states_loading = _store_pr_states()
-    sort_states = store_states if sort == "prs" else None
-    rows = [_row(i, clusters, sort_states, link_limit=0, snapshot_loading=pr_states_loading)
+    rows = [_row(i, clusters, store_states, link_limit=0, snapshot_loading=pr_states_loading)
             for i in issues.values()]
     if author:
         needle_author = author.strip().lower()

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 from pipeline import reviewers
 from prospector_app.backend import claude_backend
 from prospector_app.backend import data
-from prospector_app.backend import issue_data
+from prospector_app.backend import issue_data, issues
 from prospector_app.backend import service
 from prospector_app.backend import testpaths
 
@@ -96,8 +96,8 @@ def compact_record(rec: Pr, body: str | None = None) -> dict:
     }
 
 
-def compact_issue(iss: Issue) -> dict:
-    """The fact sheet the agent judges one issue on."""
+def compact_issue(iss: Issue, pr_states: dict[int, str]) -> dict:
+    verdict = iss.verdict(pr_states)
     return {
         "number": iss.number,
         "title": iss.title,
@@ -105,8 +105,8 @@ def compact_issue(iss: Issue) -> dict:
         "state": iss.state,
         "labels": iss.labels,
         "subsystem": iss.subsystem,
-        "gist": iss.gist,
-        "disposition": iss.disposition,
+        "gist": verdict.source.get("gist"),
+        "disposition": verdict.disposition,
         "repro_grade": iss.repro_grade,
     }
 
@@ -132,14 +132,14 @@ def _pr_records(ns: list[int]) -> list[dict]:
 def _issue_versions(ns: list[int]) -> dict[int, str]:
     """A hash of each issue's fact sheet: labels, closes and re-analysis change
     what the judge sees without moving the issue's content time."""
-    issues = issue_data.issues()
-    return {n: hashlib.sha256(json.dumps(compact_issue(issues[n]), sort_keys=True).encode()).hexdigest()[:16]
-            for n in ns if n in issues}
+    return {r["number"]: hashlib.sha256(json.dumps(r, sort_keys=True).encode()).hexdigest()[:16]
+            for r in _issue_records(ns)}
 
 
 def _issue_records(ns: list[int]) -> list[dict]:
-    issues = issue_data.issues()
-    return [compact_issue(issues[n]) for n in ns if n in issues]
+    snapshot = issue_data.issues()
+    states, _ = issues._store_pr_states()
+    return [compact_issue(snapshot[n], states) for n in ns if n in snapshot]
 
 
 PRS = Subject("pull requests", "", _pr_versions, _pr_records)

@@ -152,7 +152,11 @@ def test_record_fix_scan_touches_only_fix_scan(tmp_path):
     iss.route_to("needs-human", "prior")
     iss.record_fix_scan("likely-fixed", gist="Looks fixed on main.", rationale="no PR to cite")
     got = st.load_issue(5)
-    assert got.disposition == "needs-human"  # unchanged
+    assert got.section("analysis")["disposition"] == "needs-human"
+    assert got.disposition == "likely-fixed"
+    assert got.gist == "Looks fixed on main." and got.rationale == "no PR to cite"
+    got.set_meta({"title": "t", "state": "open", "updated_at": "T2"})
+    assert got.disposition == "needs-human" and got.rationale == "prior"
     assert got.fix_scan == {"status": "likely-fixed", "gist": "Looks fixed on main.",
                             "rationale": "no PR to cite"}
 
@@ -182,7 +186,22 @@ def test_an_obsolete_scan_leaves_a_duplicate_a_duplicate_and_lapses_when_stale(t
     iss.record_fix_scan("obsolete", evidence={"what_changed": "removed"}, explanation="Removed.")
     assert st.load_issue(5).disposition == "close-stale"
     iss.set_meta({"title": "t", "state": "open", "updated_at": "T2"})
-    assert st.load_issue(5).disposition == "link-pr"
+    assert st.load_issue(5).verdict({9: "open"}).disposition == "link-pr"
     iss.record_fix_scan("obsolete", evidence={"what_changed": "removed"}, explanation="Removed.")
     iss.route_to("close-dup", "dup", canonical=4)
     assert st.load_issue(5).disposition == "close-dup"
+
+
+def test_prose_link_uses_cited_prs_and_current_states(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    meta = {"title": "t", "state": "open", "updated_at": "T1"}
+    issue = st.create_issue(5, meta)
+    issue.apply_facts(meta, github=[{"pr": 9, "state": "open"}, {"pr": 10, "state": "closed"}])
+    issue.route_to("link-pr", "PR 9 fixes #5.")
+    assert issue.disposition == "link-pr"
+    assert issue.verdict({9: "closed", 10: "open"}).disposition is None
+    issue.route_to("link-pr", "PR #9 and PR #10 address this. PR #11 is related.")
+    assert issue.verdict({9: "closed", 10: "open"}).disposition == "link-pr"
+    assert issue.verdict({9: "merged", 11: "open"}).disposition is None
+    issue.route_to("link-pr", "PR #12 addresses this.")
+    assert issue.verdict({9: "open"}).disposition is None

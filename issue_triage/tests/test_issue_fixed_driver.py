@@ -86,7 +86,8 @@ def test_apply_likely_and_notfixed_touch_only_scan(tmp_path):
     issue_fixed_driver.apply_verdicts(st, [
         {"issue": 5, "status": "likely-fixed", "rationale": "no PR to cite"},
         {"issue": 6, "status": "not-fixed", "rationale": "still broken on main"}])
-    assert st.load_issue(5).disposition is None
+    assert st.load_issue(5).section("analysis") is None
+    assert st.load_issue(5).disposition == "likely-fixed"
     assert st.load_issue(5).fix_scan["status"] == "likely-fixed"
     assert st.load_issue(6).fix_scan["status"] == "not-fixed"
 

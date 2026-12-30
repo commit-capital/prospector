@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     clock = time.monotonic()
     store = IssueStore(args.store) if args.store else IssueStore()
     _say("loading issues to find the open ones whose analysis is missing or stale…")
-    pend = issue_analyze_driver.pending(store)
+    pr_states = issue_analyze_driver.load_pr_states()
+    pend = issue_analyze_driver.pending(store, pr_states)
     todo = pend[:args.limit]
     conc = max(1, args.concurrency)
     _say(f"① {len(pend)} issues to analyze; taking {len(todo)} this run "
@@ -116,9 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     # One store read up front; the workers see only their pre-built slice.
     step = time.monotonic()
-    _say(f"② bundling evidence for {len(todo)} issues: loading PR states and the PR "
-         "link index…")
-    pr_states = issue_analyze_driver.load_pr_states()
+    _say(f"② bundling evidence for {len(todo)} issues: loading the PR link index…")
     pr_links = pr_index.from_store()
     _say("  loading issues and their clusters…")
     entries = issue_analyze_driver.bundle(store, only=todo, pr_states=pr_states,
@@ -171,8 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     # Named from the store, so it covers every way an issue can be left behind:
     # an unrecovered batch, and a verdict the agent or the driver dropped.
     _say("re-reading issues to count what is still pending analysis…")
-    missed = sorted(set(todo) & set(issue_analyze_driver.pending(store)))
-    remaining = len(issue_analyze_driver.pending(store))
+    pending = issue_analyze_driver.pending(store, pr_states)
+    missed = sorted(set(todo) & set(pending))
+    remaining = len(pending)
     _say(f"✓ applied {applied} verdicts across {total - len(pending_batches)}/"
          f"{total} batches; {remaining} issues still pending analysis. "
          f"Took {progress.duration(time.monotonic() - clock)}.")

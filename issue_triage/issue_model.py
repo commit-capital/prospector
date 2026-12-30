@@ -5,9 +5,11 @@ one call, mirroring pipeline/model.py for PRs.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pipeline import storekit
+from issue_triage import link_prs
 from issue_triage.issue_freshness import FIX_SCAN_CRITERIA, UPDATED_BOUND, is_current
 
 if TYPE_CHECKING:
@@ -21,6 +23,12 @@ def _stamp(rec: dict, section: str, payload: dict, against_updated_at: str | Non
     token_field = "against_updated_at" if section in UPDATED_BOUND else None
     token_value = (against_updated_at or rec["meta"]["updated_at"]) if token_field else None
     storekit.stamp(rec, section, payload, token_field, token_value)
+
+
+class Verdict(NamedTuple):
+    disposition: str | None
+    source: dict[str, Any]
+    supporting_pr: int | None = None
 
 
 class Issue:
@@ -124,39 +132,48 @@ class Issue:
     def repro_score(self) -> int | None:
         return (self.rec.get("repro") or {}).get("score")
 
-    def _scan_route(self) -> str | None:
-        """The close a current fix scan routes to: close-fixed when it cites a
-        merged fixer, close-stale when it finds the report obsolete and ANALYZE
-        has not called it a duplicate."""
-        fs = self.rec.get("fix_scan") or {}
-        if not is_current(self, "fix_scan"):
-            return None
-        if fs.get("status") == "fixed" and fs.get("fixed_by") is not None:
-            return "close-fixed"
-        if (fs.get("status") == "obsolete"
-                and (self.rec.get("analysis") or {}).get("disposition") != "close-dup"):
-            return "close-stale"
-        return None
+    def _supporting_pr(self, pr_states: dict[int, str]) -> int | None:
+        analysis = self.rec["analysis"]
+        github = {r["pr"]: r.get("state") for r in self.github_links if r.get("pr")}
+        if pr := analysis.get("linked_pr"):
+            return pr if pr_states.get(pr, github.get(pr)) == "open" else None
+
+        # For prose-only verdicts with multiple PRs, require a GitHub closing reference.
+        text = analysis.get("rationale") or ""
+        refs = {int(n) for n in re.findall(r"(?:\bPR\s*#?|/pull/)(\d+)\b", text, re.I)}
+        refs = refs or (link_prs.parse_body_issue_refs(text) - {self.number})
+        if len(refs) > 1:
+            refs.intersection_update(github)
+        return next((n for n in sorted(refs) if pr_states.get(n, github.get(n)) == "open"), None)
 
     @property
     def disposition(self) -> str | None:
-        """The fix scan's close (`_scan_route`), else the stored ANALYZE verdict,
-        read as request-changes while a current fixability triage waits on the
-        author (`fixability`) unless ANALYZE closed or linked it, and as
-        close-disputed while an issue Prospector closed
-        stays closed after its author replied (`close_out`). Derived, so a
-        staled fact heals the read in place."""
-        if (self.state == "closed"
-                and ((self.rec.get("fix_public") or {}).get("closed") or {}).get("disputed")):
-            return "close-disputed"
-        if scanned := self._scan_route():
-            return scanned
-        routed = (self.rec.get("analysis") or {}).get("disposition")
-        if (routed not in ("close-dup", "close-fixed", "link-pr")
-                and (self.rec.get("fix_triage") or {}).get("verdict") == "ask"
-                and is_current(self, "fix_triage")):
-            return "request-changes"
-        return routed
+        return self.verdict({}).disposition
+
+    def verdict(self, pr_states: dict[int, str]) -> Verdict:
+        """Select the disposition and its evidence together."""
+        analysis = self.rec.get("analysis") or {}
+        route = analysis.get("disposition")
+        scan = self.rec.get("fix_scan") or {}
+        status = scan.get("status") if is_current(self, "fix_scan") else None
+        if status == "fixed" and scan.get("fixed_by") is not None:
+            result = Verdict("close-fixed", scan)
+        elif status == "obsolete" and route != "close-dup":
+            result = Verdict("close-stale", scan)
+        elif status == "likely-fixed" and route not in ("close-dup", "close-fixed"):
+            result = Verdict("likely-fixed", scan)
+        elif route == "link-pr":
+            pr = self._supporting_pr(pr_states)
+            result = Verdict(route if pr else None, analysis, pr)
+        elif (route not in ("close-dup", "close-fixed")
+              and (self.rec.get("fix_triage") or {}).get("verdict") == "ask"
+              and is_current(self, "fix_triage")):
+            result = Verdict("request-changes", analysis)
+        else:
+            result = Verdict(route, analysis)
+        if self.state == "closed" and (self.fix_public.get("closed") or {}).get("disputed"):
+            return Verdict("close-disputed", result.source)
+        return result
 
     @property
     def canonical(self) -> int | None:
@@ -166,28 +183,13 @@ class Issue:
     def fixed_by(self) -> int | None:
         return (self.rec.get("fix_scan") or {}).get("fixed_by")
 
-    def _verdict(self) -> dict:
-        """The section the rationale and gist come from."""
-        return self.rec.get("fix_scan" if self._scan_route() else "analysis") or {}
-
     @property
     def rationale(self) -> str | None:
-        return self._verdict().get("rationale")
-
-    @property
-    def rationale_checked_at(self) -> str | None:
-        return self._verdict().get("checked_at")
+        return self.verdict({}).source.get("rationale")
 
     @property
     def gist(self) -> str | None:
-        """Plain-language restatement of what the issue is."""
-        return self._verdict().get("gist")
-
-    @property
-    def asks(self) -> list | None:
-        if self._scan_route():
-            return None
-        return (self.rec.get("analysis") or {}).get("asks")
+        return self.verdict({}).source.get("gist")
 
     @property
     def candidate_prs(self) -> list[dict]:
@@ -205,12 +207,6 @@ class Issue:
     @property
     def resolution(self) -> dict | None:
         return self.rec.get("resolution")
-
-    @property
-    def likely_fixed(self) -> bool:
-        """A current fix scan found a probable fix it could not confirm."""
-        return ((self.rec.get("fix_scan") or {}).get("status") == "likely-fixed"
-                and is_current(self, "fix_scan"))
 
     @property
     def fix_scan(self) -> dict | None:
@@ -416,7 +412,8 @@ class Issue:
         self._persist()
 
     def route_to(self, disposition: str, rationale: str, *, canonical: int | None = None,
-                 fixed_by: int | None = None, asks: list | None = None,
+                 fixed_by: int | None = None, linked_pr: int | None = None,
+                 asks: list[str] | None = None,
                  gist: str | None = None, updated_at: str | None = None) -> None:
         """Set this issue's analysis disposition. `gist` is a plain-language
         restatement of what the issue is. A close-dup must carry a canonical and a
@@ -426,6 +423,8 @@ class Issue:
             section["canonical"] = int(canonical)
         if fixed_by is not None:
             section["fixed_by"] = int(fixed_by)
+        if disposition == "link-pr" and linked_pr is not None:
+            section["linked_pr"] = linked_pr
         cleaned = [a for a in (asks or []) if a]
         if cleaned:
             section["asks"] = cleaned

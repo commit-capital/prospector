@@ -19,7 +19,7 @@ import { AuthorHover } from "../components/AuthorHover";
 import { obsoleteComments, perIssueRefs } from "../components/issues/issueCloseRefs";
 import { EVIDENCE, REFERENCED, linkStateChip } from "../components/issues/issueLinkChips";
 import { IssueCloseConfirmDialog, type IssueClosePlan } from "../components/issues/IssueCloseConfirmDialog";
-import { DISP_FILTERS, dispositionLabel, shownDispFilters } from "../components/issues/dispFilters";
+import { DISP_CHIP, DISP_FILTERS, shownDispFilters } from "../components/issues/dispFilters";
 import { FixStatusChip } from "../components/IssueFixPanel";
 import { peekRead, runRead } from "../readCache";
 import { ISSUE_PAGE_SIZE as PAGE_SIZE, ISSUE_TABLE_FIRST_PAGE, issueTableRead, type IssueSortKey } from "./issueTable";
@@ -44,22 +44,13 @@ function IssueLink({ n, children }: { n: number; children?: React.ReactNode }) {
   );
 }
 
-const DISP_CHIP: Record<IssueTriageDisposition, { cls: string; hint: string }> = {
-  "link-pr": { cls: "chip-green", hint: "An open PR already addresses this issue. See its linked PRs" },
-  "close-dup": { cls: "chip-purple", hint: "Duplicate of its cluster's canonical issue" },
-  "close-fixed": { cls: "chip-blue", hint: "Already fixed by a merged PR, safe to close as fixed" },
-  "close-stale": { cls: "chip-blue", hint: "Obsolete: a product change removed what this report is about. Review the evidence, then close it" },
-  "request-changes": { cls: "chip-yellow", hint: "Below the report bar. The reporter was asked to fix the report" },
-  "request-repro": { cls: "chip-yellow", hint: "Real but under-specified. Needs reporter info (see asks)" },
-  "needs-human": { cls: "chip-muted", hint: "Ambiguous, a judgement call, or a feature request" },
-  "close-disputed": { cls: "chip-red", hint: "Prospector closed it by itself and its author has replied since. Reopen it or leave it closed" },
-};
-
 // The issue pipeline's triage verdict as a chip; unanalyzed issues render a dash.
-export function DispositionChip({ d }: { d: IssueTriageDisposition | null }) {
+export function DispositionChip({ d, pr }: { d: IssueTriageDisposition | null; pr?: number | null }) {
   if (!d) return <span className="muted">—</span>;
-  const { cls, hint } = DISP_CHIP[d];
-  return <span className={`chip ${cls} sm`} title={hint}>{dispositionLabel(d)}</span>;
+  const { cls, hint, label = d } = DISP_CHIP[d];
+  return <span className={`chip ${cls} sm`} title={hint}>
+    {label}{pr != null && <> <span onClick={stopRowOpen}><GitHubPRLink n={pr} /></span></>}
+  </span>;
 }
 
 // The PRs that may address an issue. Evidence-backed matches — an explicit
@@ -290,7 +281,7 @@ const ISSUE_COLUMNS: IssueColumn[] = [
   { key: "repro", label: "Repro", defaultOn: true, sortKey: "repro", cell: (r) => <ReproChip grade={r.repro_grade} /> },
   { key: "disposition", label: "Disposition", defaultOn: true, sortKey: "disposition",
     title: "The issue pipeline's triage verdict; sorts most-actionable first, unanalyzed last",
-    cell: (r) => <DispositionChip d={r.disposition} /> },
+    cell: (r) => <DispositionChip d={r.disposition} pr={r.supporting_pr} /> },
   { key: "dups", label: "Dups", defaultOn: true, sortKey: "dups", cellClass: "mono small",
     cell: (r, { sub, expanded, toggleExpand }) => <>
       {r.duplicates.length || "—"}

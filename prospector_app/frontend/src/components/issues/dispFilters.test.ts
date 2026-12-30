@@ -14,3 +14,10 @@ test("a filter that matches nothing is hidden unless it is the one in use", () =
 test("every filter shows until the counts load", () => {
   assert.equal(keys(undefined, "").length, DISP_FILTERS.length);
 });
+
+test("disposition filters preserve their labels and order", () => {
+  assert.deepEqual(DISP_FILTERS.map((f) => f.label), [
+    "all", "link-pr", "close-dup", "close-fixed", "likely-fixed", "obsolete",
+    "request-changes", "request-repro", "needs-human", "author replied", "unanalyzed",
+  ]);
+});

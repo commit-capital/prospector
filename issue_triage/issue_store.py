@@ -66,6 +66,8 @@ def validate_issue(rec: dict) -> None:
         if a.get("disposition") not in ISSUE_DISPOSITIONS:
             raise ValidationError(
                 f"analysis.disposition: {a.get('disposition')!r} not in {sorted(ISSUE_DISPOSITIONS)}")
+        if "linked_pr" in a and (type(a["linked_pr"]) is not int or a["linked_pr"] <= 0):
+            raise ValidationError("analysis.linked_pr: expected a positive PR number")
         if a["disposition"] == "close-dup" and not a.get("canonical"):
             raise ValidationError("analysis.canonical: required for close-dup")
         if a["disposition"] == "close-fixed" and not a.get("fixed_by"):
@@ -134,9 +136,7 @@ def validate_issue_cluster(rec: dict) -> None:
 
 
 def _mirror_issue(rec: dict) -> dict:
-    """The issues table's mirror columns. The disposition column mirrors the
-    DERIVED disposition (issue_model.Issue.disposition); every fact lives in this
-    same row, so the column stays in step."""
+    """Mirror issue-local facts. Readers with PR states use Issue.verdict."""
     from issue_triage import issue_model
     row = schema.mirror_issue(rec)
     row["disposition"] = issue_model.Issue(None, rec).disposition
