@@ -194,3 +194,15 @@ def test_analyze_needs_human_does_not_supersede_current_close_fixed(tmp_path):
     issue_analyze_driver.apply_verdicts(st, [
         {"issue": 5, "disposition": "needs-human", "rationale": "judgement call"}])
     assert st.load_issue(5).disposition == "close-fixed"  # needs-human can't downgrade a found fix
+
+
+def test_pending_rechecks_ended_link_unless_a_scan_supplies_the_verdict(tmp_path):
+    st = issue_store.IssueStore(tmp_path)
+    st.create_issue(5, META)
+    issue_analyze_driver.apply_verdicts(st, [
+        {"issue": 5, "disposition": "link-pr", "linked_pr": 7, "rationale": "Related to PR #8."}])
+    assert issue_analyze_driver.pending(st, {7: "open"}) == []
+    for state in ("closed", "merged", "unknown"):
+        assert issue_analyze_driver.pending(st, {7: state, 8: "open"}) == [5]
+    st.edit_issue(5).record_fix_scan("likely-fixed", rationale="Gone on main.")
+    assert issue_analyze_driver.pending(st, {7: "closed"}) == []

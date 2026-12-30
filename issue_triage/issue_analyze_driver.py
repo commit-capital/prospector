@@ -35,7 +35,7 @@ VALID = {"close-dup", "request-repro", "link-pr", "needs-human"}
 DISPOSITION_CRITERIA = """\
 - close-dup: a duplicate of another issue in its cluster — set "canonical" to that issue number (only when the cluster's canonical is clearly the SAME root problem, and the cluster is not needs_review). Prefer a trusted_author issue as the kept/canonical report; NEVER close a trusted_author's issue as a dup of a non-trusted one — use needs-human instead.
 - request-repro: a real but under-specified bug (typically repro_grade D/F) that needs reporter info; put the specific missing pieces in "asks".
-- link-pr: an open PR in candidate_prs already addresses it — keep open; name the PR in the rationale. Only a candidate whose "state" is "open" qualifies: a "merged" or "closed" candidate is not pending work, an "unknown" state is not evidence that it is open, and a "draft" open candidate is pending work like any other open PR.
+- link-pr: an open PR in candidate_prs already addresses it — keep open, set "linked_pr" to its number and name it in the rationale. Only a candidate whose "state" is "open" qualifies: a "merged" or "closed" candidate is not pending work, an "unknown" state is not evidence that it is open, and a "draft" open candidate is pending work like any other open PR.
 - needs-human: ambiguous, a judgement call, or a feature request."""
 
 # The batch prompt for the headless (run_agent/extract_json) path. `__BUNDLE_PATH__`
@@ -46,21 +46,24 @@ ANALYZE_PROMPT = """Triage GitHub issues for __REPO__. Read the complete JSON li
 Choose exactly one disposition per issue:
 __CRITERIA__
 
-Every bundled issue MUST get exactly one verdict: {"issue": <number>, "disposition": "...", "canonical": <number or null>, "gist": "...", "rationale": "...", "asks": ["..."]} — where:
+Every bundled issue MUST get exactly one verdict: {"issue": <number>, "disposition": "...", "canonical": <number or null>, "linked_pr": <number or null>, "gist": "...", "rationale": "...", "asks": ["..."]} — where:
 - "gist": 2-3 plain sentences restating what THIS issue actually is (the concrete bug or request), legible to someone who hasn't read the raw body. Describe the issue, not your decision.
 - "rationale": 2-4 sentences explaining WHY this disposition — the evidence you used (cluster/canonical, repro grade, candidate PRs, whether it's a bug vs feature). Name the canonical PR/issue for close-dup and link-pr.
-- "asks" only for request-repro, "canonical" only for close-dup, and "issue" MUST equal the bundle entry's number.""".replace("__CRITERIA__", DISPOSITION_CRITERIA)
+- "asks" only for request-repro, "canonical" only for close-dup, "linked_pr" only for link-pr, and "issue" MUST equal the bundle entry's number.""".replace("__CRITERIA__", DISPOSITION_CRITERIA)
 
 ANALYZE_FENCED_TAIL = """
 
 Return ONLY a JSON object (no prose) with exactly: verdicts (array of the per-issue verdict objects above). Output it as a ```json fenced block."""
 
 
-def pending(store: IssueStore) -> list[int]:
-    """Open issues whose analysis is missing or stale (a material change since
-    it was stamped)."""
-    return sorted(n for n, i in store.all_issues().items()
-                  if i.state == "open" and not is_current(i, "analysis"))
+def analysis_due(issue: Issue, pr_states: dict[int, str]) -> bool:
+    return not is_current(issue, "analysis") or issue.verdict(pr_states).disposition is None
+
+
+def pending(store: IssueStore, pr_states: dict[int, str] | None = None) -> list[int]:
+    states = load_pr_states() if pr_states is None else pr_states
+    return sorted(n for n, i in store.all_issues(omit_candidates=True).items()
+                  if i.state == "open" and analysis_due(i, states))
 
 
 def load_pr_states() -> dict[int, str]:
@@ -107,7 +110,7 @@ def bundle(store: IssueStore, only: list[int] | None = None,
     leaves each issue's stored links standing."""
     issues = store.all_issues()
     clusters = store.all_issue_clusters()
-    want = pending(store) if only is None else [n for n in only if n in issues]
+    want = pending(store, pr_states) if only is None else [n for n in only if n in issues]
     out: list[dict] = []
     for n in want:
         iss = issues[n]
@@ -127,7 +130,7 @@ def apply_verdicts(store: IssueStore, verdicts: list[dict]) -> int:
             raise ValueError(f"bad disposition {disp!r}")
         iss = store.edit_issue(int(v["issue"]))
         iss.route_to(disp, v.get("rationale") or "", canonical=v.get("canonical"),
-                     asks=v.get("asks"), gist=v.get("gist"))
+                     linked_pr=v.get("linked_pr"), asks=v.get("asks"), gist=v.get("gist"))
         applied += 1
     store.append_run({"phase": "analyze", "applied": applied, "finished": storekit.now()})
     return applied

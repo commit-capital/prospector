@@ -228,7 +228,7 @@ function IssueAnalysis({ d }: { d: IssueDetail }) {
     <div className={`issue-analysis${older ? " muted" : ""}`}>
       <div className="analysis-line">
         <span className="analysis-label">Prospector analysis{older ? ", from before the fix attempt" : ""}:</span>
-        <DispositionChip d={a.disposition} />
+        <DispositionChip d={a.disposition} pr={d.supporting_pr} />
         <ReproChip grade={d.repro_grade} />
         {a.canonical != null && <span className="muted small">duplicate of <FlyoutIssueLink n={a.canonical} /></span>}
         {a.fixed_by != null && <span className="muted small">fixed by <PRLink n={a.fixed_by} /></span>}
@@ -264,10 +264,10 @@ function FindFixedNote({ d }: { d: IssueDetail }) {
       </dl>
     );
   }
-  return d.likely_fixed_why && (
+  return d.story && d.analysis?.disposition === "likely-fixed" && d.analysis.rationale && (
     <div className="issue-analysis">
       <div className="analysis-label">Probably fixed already, not confirmed:</div>
-      <div className="issue-rationale">{d.likely_fixed_why}</div>
+      <div className="issue-rationale">{d.analysis.rationale}</div>
     </div>
   );
 }
@@ -378,6 +378,7 @@ function suggestedAction(d: IssueDetail): string {
     case "close-stale": return "Close as no longer applicable: the product changed";
     case "request-changes": return "Wait for the reporter to fix the report";
     case "request-repro": return "Ask the reporter for a reproduction";
+    case "likely-fixed": return "Verify the reported problem is gone on the default branch before closing";
     case "link-pr": return "Keep open: a linked PR addresses it";
     case "needs-human": return "Needs your decision";
     case "close-disputed": return d.fix_closed?.disputed

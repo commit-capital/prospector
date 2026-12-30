@@ -280,11 +280,12 @@ def _issue_coverage() -> dict:
     are still pending — the same missing-or-stale selection
     issue_analyze_driver.pending uses. Computed over the app's cached light
     issue snapshot, so a request does no whole-store fetch."""
-    from issue_triage.issue_freshness import is_current
+    from issue_triage import issue_analyze_driver
     from prospector_app.backend import issues
     all_issues = issues.cached_issues()
     open_issues = [i for i in all_issues.values() if i.state == "open"]
-    pending = sum(1 for i in open_issues if not is_current(i, "analysis"))
+    states, _ = issues._store_pr_states()
+    pending = sum(issue_analyze_driver.analysis_due(i, states) for i in open_issues)
     return {
         "total": len(all_issues),
         "open": len(open_issues),
