@@ -616,6 +616,17 @@ def test_disposition_counts_match_what_each_filter_returns(tmp_path, monkeypatch
     assert overlay["total"] == 1 and overlay["disposition_counts"] == counts
 
 
+def test_only_an_open_likely_fixed_issue_offers_the_draft(tmp_path, monkeypatch):
+    st = _seed(tmp_path, monkeypatch)
+    for n in (10, 11):
+        st.edit_issue(n).record_fix_scan("likely-fixed", rationale="Works on main.")
+    assert issues.get_issue(10)["likely_fixed_comment"]
+    assert issues.get_issue(11)["disposition"] == "close-dup"
+    assert issues.get_issue(11)["likely_fixed_comment"] is None
+    st.edit_issue(10).record_live_state("closed")
+    assert issues.get_issue(10)["likely_fixed_comment"] is None
+
+
 def test_a_folded_duplicate_carries_its_own_linked_prs(tmp_path, monkeypatch):
     st = _seed(tmp_path, monkeypatch)
     st.edit_issue(11).set_links([{"pr": 900, "title": "fix boot", "how": "explicit"}])

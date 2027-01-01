@@ -326,6 +326,8 @@ def get_issue(n: int) -> dict | None:
     fixer, canon = i.fixed_by, i.canonical
     row["fixed_comment"] = fixed_issue_comment(int(fixer)) if fixer else None
     row["dup_comment"] = dup_issue_comment(int(canon)) if canon else None
+    row["likely_fixed_comment"] = (
+        LIKELY_FIXED_COMMENT if i.state == "open" and row["disposition"] == "likely-fixed" else None)
     cl = clusters.get(i.cluster_id) if i.cluster_id else None
     row["cluster_label"] = (cl.curation or {}).get("label") if cl else None
     row["fix_request"] = i.fix_request
@@ -630,6 +632,14 @@ def fixed_issue_comment(pr: int) -> str:
     PR — points the reporter at the PR that resolved it."""
     return (f"Thanks for filing this! This looks resolved by #{pr}, which has merged. Closing as "
             "fixed — please reopen if you still hit it on a build that includes that change.")
+
+
+# The draft an operator reviews before closing a likely-fixed issue. It names no PR
+# or file: find-fixed's rationale can cite rejected PRs and deleted files.
+LIKELY_FIXED_COMMENT = (
+    "Thanks for filing this! This looks resolved on the default branch, so we're closing it as completed. "
+    "If you still hit it on a current build, please reply here with your version and steps to reproduce, "
+    "and we'll take another look.")
 
 
 def obsolete_issue_comment(explanation: str) -> str:
