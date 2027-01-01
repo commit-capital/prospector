@@ -1942,6 +1942,8 @@ export interface IssueDetail extends IssueRow {
   analysis: IssueAnalysis | null;
   fixed_comment: string | null;
   dup_comment: string | null;
+  /** The draft for closing it as completed, while it is open and reads likely-fixed. */
+  likely_fixed_comment: string | null;
   /** What find-fixed found, while the issue reads obsolete. */
   obsolete_evidence: ObsoleteEvidence | null;
   cluster_label: string | null;
